@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { TEXT } from '../js/i18n.js';
-import { buildVoiceLines } from '../js/audio/voice-manifest.js';
+import { TEXT } from '../src/ui/i18n.ts';
+import { buildVoiceLines } from '../src/audio/voice-manifest.ts';
 
 // W testach (bez Vite) kwestie czytamy z dysku tak, jak robi to import.meta.glob.
 const root = new URL('../voice/', import.meta.url);
@@ -11,7 +11,7 @@ const VOICE_LINES = buildVoiceLines(readdirSync(root, { recursive: true })
   .map(f => [`/voice/${f.replaceAll('\\', '/')}`, readFileSync(new URL(f, root), 'utf8')]));
 // Egzekucje wszystkich skórek (mapy figura → egzekucja odczytane z kodu bez wczytywania modeli).
 const FINISHERS = ['heroes/HeroesSkin.ts', 'legacy/LegacySkin.ts'].flatMap(file => {
-  const source = readFileSync(new URL(`../js/skins/${file}`, import.meta.url), 'utf8');
+  const source = readFileSync(new URL(`../src/skins/${file}`, import.meta.url), 'utf8');
   const map = source.match(/finishers[^=]*=\s*(\{[^}]+\})/)[1];
   return [...map.matchAll(/'(\w+)'/g)].map(m => m[1]);
 });

@@ -14,5 +14,5 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": true
   },
-  "include": ["js", "tests", "tools/**/*.mjs"]
+  "include": ["src", "tests"]
 }

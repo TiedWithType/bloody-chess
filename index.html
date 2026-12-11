@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Krwawe szachy</title>
-<meta name="claude:search" content="Krwawe szachy: brutalna gra 3D, w której figury-wojownicy walczą przy każdym biciu i kończą pojedynek krwawą egzekucją. Grasz dotykiem z komputerem albo z drugą osobą na jednym telefonie; lektor areny wykrzykuje ciosy, a opcjonalny komentator AI i dymki figur komentują walki. Mroczny loch z pochodniami, rozpryski krwi i dźwięki bitwy. Przypomina czarodziejskie szachy połączone z bijatyką.">
+<meta name="claude:search" content="Krwawe szachy: brutalna gra 3D, w której figury-wojownicy walczą przy każdym biciu i kończą pojedynek krwawą egzekucją. Grasz dotykiem z komputerem albo z drugą osobą na jednym telefonie; lektor areny wykrzykuje ciosy, a figury komentują walki w dymkach. Mroczny loch z pochodniami, rozpryski krwi i dźwięki bitwy. Przypomina czarodziejskie szachy połączone z bijatyką.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;900&family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:wght@500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,600,0,0&icon_names=fast_forward,slow_motion_video,smart_toy,sports_esports,volume_off,volume_up&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;900&family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:wght@500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,600,0,0&icon_names=fast_forward,slow_motion_video,sports_esports,volume_off,volume_up&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="./css/style.css">
 </head>
@@ -21,9 +21,6 @@
     <button id="bAnim" class="icon-button" type="button" data-i18n-label="fightsFull" aria-label="Walki: pełne" aria-pressed="true" title="Walki: pełne">
       <span id="bAnimIcon" class="material-symbols-rounded" aria-hidden="true">slow_motion_video</span>
     </button>
-    <button id="bCom" class="icon-button" type="button" data-i18n-label="aiOff" aria-label="Komentator AI: wyłączony" aria-pressed="false" title="Komentator AI" hidden>
-      <span class="material-symbols-rounded" aria-hidden="true">smart_toy</span>
-    </button>
     <button id="bSnd" class="icon-button" type="button" data-i18n-label="soundOn" aria-label="Dźwięk: włączony" aria-pressed="true" title="Dźwięk: włączony">
       <span id="bSndIcon" class="material-symbols-rounded" aria-hidden="true">volume_up</span>
     </button>
@@ -34,7 +31,6 @@
 </div>
 <div id="vig"></div>
 <div id="bubbles" aria-live="polite"></div>
-<div id="commentary" aria-live="polite"><small data-i18n="commentator">Komentator AI</small><span id="commentaryText"></span></div>
 <div id="combat-title" aria-live="polite">
   <div class="combat-kicker" data-i18n="combatKicker">POJEDYNEK NA ŚMIERĆ I ŻYCIE</div>
   <div class="combat-versus"><span id="combat-left">BIAŁY RYCERZ</span><b>VS</b><span id="combat-right">CZARNY HETMAN</span></div>
@@ -106,6 +102,6 @@
   </div>
 </div>
 
-<script type="module" src="./js/game.js"></script>
+<script type="module" src="./src/main.ts"></script>
 </body>
 </html>

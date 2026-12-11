@@ -2,14 +2,12 @@
 <!-- Podgląd figur: `npm run dev`, potem /tools/preview.html (?clip=Sword_Attack&t=0.4&ry=1). -->
 <script type="module">
 import * as THREE from 'three';
-import { SceneManager } from '../js/scene/SceneManager.js';
-import { CharacterFactory, playClip } from '../js/scene/CharacterFactory.js';
+import { SceneManager } from '../src/scene/SceneManager.ts';
+import { CharacterFactory, playClip } from '../src/skins/heroes/CharacterFactory.ts';
 const q = new URLSearchParams(location.search);
-const sm = new SceneManager(THREE, (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a));
-const { renderer, composer, resize, scene, camera, materials } = sm.initialize();
-resize(innerWidth, innerHeight);
-camera.aspect = innerWidth / innerHeight;
-camera.updateProjectionMatrix();
+const sm = new SceneManager((a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+const { renderer, composer, scene, camera, materials } = sm;
+sm.resize(innerWidth, innerHeight);
 const factory = new CharacterFactory(materials);
 await factory.load();
 const pieces = [];

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AnimationManager } from '../js/animation/AnimationManager.js';
+import { AnimationManager } from '../src/animation/AnimationManager.ts';
 
 test('AnimationManager kończy animację i usuwa ją z kolejki', async () => {
   const sound = { step() {}, thud() {} };
@@ -11,5 +11,7 @@ test('AnimationManager kończy animację i usuwa ją z kolejki', async () => {
   animations.update(0.5);
   await completed;
   assert.equal(object.value, 12);
-  assert.equal(animations.tweens.length, 0);
+  object.value = 3;
+  animations.update(0.5); // zakończona animacja nie działa dalej
+  assert.equal(object.value, 3);
 });

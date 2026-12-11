@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Skin } from '../js/skins/Skin.ts';
+import { Skin } from '../src/skins/Skin.ts';
 
 class TestSkin extends Skin {
   techniques = ['a', 'b', 'c', 'd', 'e'];

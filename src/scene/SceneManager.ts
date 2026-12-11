@@ -1,0 +1,158 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/** Światło błysku trafień; `level` 0–9 (od braku do eksplozji) przeliczane na kandele. */
+export class FlashLight extends THREE.PointLight {
+  static readonly CANDELA = .9;
+  get level() { return this.intensity / FlashLight.CANDELA; }
+  set level(value: number) { this.intensity = value * FlashLight.CANDELA; }
+}
+
+export type SharedMaterials = Record<'w' | 'b' | 'steel' | 'wood' | 'gold' | 'orb' | 'holy' | 'gore', THREE.Material>;
+interface Torch { light: THREE.PointLight; flame: THREE.Mesh; phase: number; base: number }
+
+/**
+ * Scena 3D: renderer z zarządzaniem kolorem i fizycznymi światłami, mapa otoczenia do odbić metalu,
+ * poświata (bloom), kamera, loch, szachownica i pochodnie. Nie zarządza przebiegiem partii.
+ */
+export class SceneManager {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(48, 1, .1, 100);
+  readonly flash = new FlashLight(0xff2010, 0, 9, 2);
+  readonly materials: SharedMaterials;
+  readonly squares: THREE.Mesh[] = [];
+  readonly composer: EffectComposer;
+  private readonly bloom: UnrealBloomPass;
+  private readonly torches: Torch[] = [];
+  /** podest areny w czasie pojedynku (zastępuje podłogę) */
+  private arena: { x: number; z: number; r: number } | null = null;
+
+  constructor(random: (a?: number, b?: number) => number) {
+    const V3 = THREE.Vector3;
+    const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
+    document.body.prepend(renderer.domElement);
+
+    const scene = this.scene;
+    scene.background = new THREE.Color(0x060509);
+    scene.fog = new THREE.Fog(0x060509, 16, 40);
+    // Mapa otoczenia z wbudowanego „pokoju”: daje metalowi i kamieniowi odbicia bez plików HDR.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+    scene.environmentIntensity = .32;
+    pmrem.dispose();
+
+    const camera = this.camera;
+    scene.add(new THREE.HemisphereLight(0x8d97c4, 0x2a1210, 1.6));
+    const sunlight = new THREE.DirectionalLight(0xc8d0ff, 3);
+    sunlight.position.set(4, 11, 3);
+    sunlight.castShadow = true;
+    sunlight.shadow.mapSize.set(1024, 1024);
+    Object.assign(sunlight.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
+    sunlight.shadow.bias = -0.0005;
+    sunlight.shadow.normalBias = 0.02;
+    scene.add(sunlight);
+    // Błysk trafień. Kod walk steruje nim przez `flash.level` (0–9: od braku do eksplozji).
+    const flash = this.flash;
+    scene.add(flash);
+    // Niskie czerwone światło konturowe wydobywa sylwetki z mroku.
+    const crimsonRim = new THREE.PointLight(0xb0142a, 45, 18, 2);
+    crimsonRim.position.set(-5, 3.2, -1.5);
+    scene.add(crimsonRim);
+
+    // Materiały współdzielone przez efekty, rekwizyty i szczątki.
+    this.materials = {
+      w: new THREE.MeshStandardMaterial({ color: 0xe9e0cc, roughness: 0.45, metalness: 0.05 }),
+      b: new THREE.MeshStandardMaterial({ color: 0x2a2730, roughness: 0.35, metalness: 0.4 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0xc0c4cc, roughness: 0.24, metalness: 0.95 }),
+      wood: new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.8 }),
+      gold: new THREE.MeshStandardMaterial({ color: 0xe0a83c, roughness: 0.25, metalness: 1 }),
+      orb: new THREE.MeshStandardMaterial({ color: 0xff5a2a, emissive: 0xff3010, emissiveIntensity: 2, roughness: 0.2 }),
+      holy: new THREE.MeshBasicMaterial({ color: 0xfff1c0 }),
+      gore: new THREE.MeshStandardMaterial({ color: 0x5a0308, roughness: 0.28, metalness: 0.15, emissive: 0x1a0002 }),
+    };
+
+    // Podłoże i rama podtrzymująca szachownicę.
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0d0b10, roughness: 0.92, metalness: 0.05 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.3; floor.receiveShadow = true; scene.add(floor);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(9, 0.3, 9), new THREE.MeshStandardMaterial({ color: 0x1a141c, roughness: 0.35, metalness: 0.6 }));
+    frame.position.y = -0.16; frame.receiveShadow = true; scene.add(frame);
+
+    // Jasne pola: wypolerowany kamień; ciemne: obsydian z odbiciami mapy otoczenia.
+    const lightSquare = new THREE.MeshStandardMaterial({ color: 0x7d6e62, roughness: 0.55, metalness: 0.05 });
+    const darkSquare = new THREE.MeshStandardMaterial({ color: 0x2a1c22, roughness: 0.22, metalness: 0.35 });
+    const squareGeometry = new THREE.BoxGeometry(1, 0.2, 1);
+    for (let square = 0; square < 64; square++) {
+      const tile = new THREE.Mesh(squareGeometry, ((square & 7) + (square >> 3)) % 2 ? lightSquare : darkSquare);
+      tile.position.copy(this.squarePosition(square)).setY(-0.1);
+      tile.receiveShadow = true; tile.userData.sq = square;
+      scene.add(tile); this.squares.push(tile);
+    }
+
+    // Cztery pochodnie: ciepłe, pulsujące światło (natężenie w kandelach, zanik 1/d²).
+    const pillarMaterial = new THREE.MeshStandardMaterial({ color: 0x2c2522, roughness: 0.85 });
+    const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffa040 });
+    flameMaterial.color.multiplyScalar(3); // jaśniejsze niż biel — łapie się na poświatę
+    for (const [x, z] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 4, 12), pillarMaterial);
+      pillar.position.set(x, 1.7, z); pillar.castShadow = true; pillar.receiveShadow = true; scene.add(pillar);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 10), flameMaterial);
+      flame.position.set(x, 3.95, z); scene.add(flame);
+      const base = 55;
+      const light = new THREE.PointLight(0xff7a2a, base, 18, 2);
+      light.position.set(x, 4.2, z); scene.add(light);
+      this.torches.push({ light, flame, phase: random(9), base });
+    }
+
+    // Poświata: tylko jasne elementy (płomienie, iskry, zaklęcia) świecą; liczona w połowie rozdzielczości.
+    this.composer = new EffectComposer(renderer);
+    this.composer.addPass(new RenderPass(scene, camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .6, .45, 1.15);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+
+  }
+
+  squarePosition(square: number) { return new THREE.Vector3((square & 7) - 3.5, 0, 3.5 - (square >> 3)); }
+
+  /** Podczas pojedynku podest areny (górna powierzchnia na y = 0) zastępuje podłogę. */
+  setArenaFloor(arena: { x: number; z: number; r: number } | null) { this.arena = arena; }
+
+  floorHeightAt(x: number, z: number) {
+    const arena = this.arena;
+    if (arena && (x - arena.x) ** 2 + (z - arena.z) ** 2 < arena.r ** 2) return 0;
+    return Math.abs(x) < 4.5 && Math.abs(z) < 4.5 ? 0 : -.3;
+  }
+
+  resize(width: number, height: number) {
+    this.renderer.setSize(width, height);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(width, height);
+    this.bloom.resolution.set(width / 2, height / 2);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Migotanie pochodni (co klatkę). */
+  updateTorches(now: number) {
+    for (const torch of this.torches) {
+      const k = .85 + .15 * Math.sin(now * .013 + torch.phase) + .1 * Math.sin(now * .031 + torch.phase * 2);
+      torch.light.intensity = torch.base * k;
+      torch.flame.scale.set(1, k, 1);
+    }
+  }
+
+  render(bloom: boolean) {
+    if (bloom) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+}
