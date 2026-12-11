@@ -1,3 +1,5 @@
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
 /**
  * Buduje modele figur-wojowników. Każda figura ma ten sam szkielet części
  * (lower / upper / head / arm / arm2 / wpn), bo animacje walki i egzekucje
@@ -292,34 +294,20 @@ function indexed(THREE, geometry) {
   geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: count }, (_, i) => i), 1));
   return geometry;
 }
+/** Scala geometrie jednej grupy; wspólny materiał z kolorem w wierzchołkach dostaje atrybut `color`. */
 function mergeGeometries(THREE, geometries) {
-  let vertices = 0, indices = 0;
-  for (const g of geometries) { vertices += g.attributes.position.count; indices += g.index.count; }
-  const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3), uv = new Float32Array(vertices * 2);
-  const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
   const colored = geometries.some(g => g.userData.color);
-  const color = colored ? new Float32Array(vertices * 3) : null;
-  let vo = 0, io = 0;
-  for (const g of geometries) {
-    position.set(g.attributes.position.array, vo * 3);
-    normal.set(g.attributes.normal.array, vo * 3);
-    if (g.attributes.uv) uv.set(g.attributes.uv.array, vo * 2);
-    if (colored) {
+  if (colored) {
+    for (const g of geometries) {
       const c = g.userData.color;
-      for (let v = 0; v < g.attributes.position.count; v++) c.toArray(color, (vo + v) * 3);
+      const count = g.attributes.position.count;
+      const color = new Float32Array(count * 3);
+      for (let v = 0; v < count; v++) c.toArray(color, v * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(color, 3));
     }
-    const src = g.index.array;
-    for (let i = 0; i < src.length; i++) index[io + i] = src[i] + vo;
-    vo += g.attributes.position.count;
-    io += src.length;
-    g.dispose();
   }
-  const merged = new THREE.BufferGeometry();
-  merged.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  merged.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  if (colored) merged.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  merged.setIndex(new THREE.BufferAttribute(index, 1));
+  const merged = BufferGeometryUtils.mergeGeometries(geometries);
+  geometries.forEach(g => g.dispose());
   merged.computeBoundingSphere();
   return merged;
 }

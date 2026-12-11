@@ -1,7 +1,8 @@
+import * as THREE from 'three';
 import { ChessEngine } from './chess/ChessEngine.js';
 import { AudioManager } from './audio/AudioManager.js';
 import { PieceFactory, CARRY_ANGLE } from './scene/PieceFactory.js';
-import { SceneManager } from './scene/SceneManager.js';
+import { SceneManager, legacyPointIntensity } from './scene/SceneManager.js';
 import { AnimationManager } from './animation/AnimationManager.js';
 import { GameUI } from './game/GameUI.js';
 import { CombatEffects, selectRandomTechniques } from './game/CombatEffects.js';
@@ -307,7 +308,7 @@ function showImpact(position, color = 0xffc36b, strength = 1) {
   effects.emitImpactBurst(position, color, strength);
   flash.color.setHex(color);
   flash.position.copy(position);
-  flash.intensity = Math.max(flash.intensity, 4.8 * strength);
+  flash.level = Math.max(flash.level, 4.8 * strength);
   shake(.11 * strength);
   clock.hitStop(55 + 30 * strength);
   S.clang();
@@ -426,9 +427,9 @@ function createArena(center) {
     ring.position.y = .005;
     group.add(ring);
   }
-  const redLight = new THREE.PointLight(0xff2638, 2.4, 9, 2);
+  const redLight = new THREE.PointLight(0xff2638, legacyPointIntensity(2.4, 3.9, 9), 9, 2);
   redLight.position.set(-2.2, 3.3, -1.6);
-  const goldLight = new THREE.PointLight(0xffb35a, 2.1, 8, 2);
+  const goldLight = new THREE.PointLight(0xffb35a, legacyPointIntensity(2.1, 3.5, 8), 8, 2);
   goldLight.position.set(2.1, 2.8, 1.5);
   group.add(redLight, goldLight);
   scene.add(group);
@@ -766,13 +767,21 @@ function renderFrame(now) {
   camera.lookAt(cameraController.lookTarget);
   for (const t of torches) {
     const f = .85 + .15 * Math.sin(now * .013 + t.ph) + .1 * Math.sin(now * .031 + t.ph * 2);
-    t.L.intensity = 1.3 * f;
+    t.L.intensity = t.base * f;
     t.fl.scale.set(1, f, 1);
   }
-  if (flash.intensity > 0) flash.intensity = Math.max(0, flash.intensity - realDelta * 10);
+  if (flash.level > 0) flash.level = Math.max(0, flash.level - realDelta * 10);
   renderer.render(scene, camera);
   bubbles.update(!!combat);
   camera.position.copy(base);
   requestAnimationFrame(renderFrame);
 }
 requestAnimationFrame(renderFrame);
+
+// Uchwyt do testów automatycznych — tylko w `npm run dev`, nie trafia do builda.
+if (import.meta.env?.DEV) {
+  window.__game = {
+    get state() { return state; }, get busy() { return busy; }, get over() { return over; },
+    legal: () => legalNow, play: executeMove, scene, effects,
+  };
+}

@@ -8,7 +8,8 @@ import { VOICE_LINES } from './voice-lines.js';
  *   a gdy jej nie ma — systemową syntezą mowy.
  * - Ważniejsza kwestia nie jest przerywana mniej ważną; efekty są ściszane, gdy lektor mówi.
  */
-const VOICE_URL = id => new URL(`../../audio/voice/${id}.mp3`, import.meta.url);
+// Pliki leżą w public/audio/voice — Vite kopiuje je bez zmian do katalogu wyjściowego.
+const VOICE_URL = id => `${import.meta.env?.BASE_URL ?? '/'}audio/voice/${id}.mp3`;
 
 export class Announcer {
   constructor({ sound, onSpeaking } = {}) {

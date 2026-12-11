@@ -2,6 +2,18 @@
  * Tworzy bazową scenę 3D: renderer, kamerę, oświetlenie, podłogę,
  * szachownicę i pochodnie. Nie zarządza przebiegiem partii.
  */
+/**
+ * Przelicza natężenie światła punktowego ze starych jednostek three.js (r128, „legacy lights”:
+ * zanik (1 - d/zasięg)^decay, bez mnożnika π) na fizyczne jednostki z r155+ (zanik 1/d²
+ * z miękkim obcięciem na zasięgu). Dobieramy je tak, by w typowej odległości `distance`
+ * światło oświetlało scenę tak samo jak przed migracją.
+ */
+export function legacyPointIntensity(intensity, distance, range) {
+  const legacy = (1 - Math.min(distance / range, 1)) ** 2;
+  const window = (1 - (distance / range) ** 4) ** 2;
+  return intensity * Math.PI * distance * distance * legacy / window;
+}
+
 export class SceneManager {
   constructor(THREE, random) {
     this.THREE = THREE;
@@ -13,11 +25,13 @@ export class SceneManager {
     const THREE = this.THREE;
     const rnd = this.random;
     const V3 = THREE.Vector3;
+    // Kolory hex jak w r128 (bez konwersji sRGB→liniowe): paleta gry była strojona pod ten tryb.
+    THREE.ColorManagement.enabled = false;
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
     document.body.prepend(renderer.domElement);
@@ -26,18 +40,26 @@ export class SceneManager {
     scene.background = new THREE.Color(0x07060a);
     scene.fog = new THREE.Fog(0x07060a, 18, 42);
     const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
-    scene.add(new THREE.HemisphereLight(0x8a94b8, 0x2a1010, 0.55));
-    const sunlight = new THREE.DirectionalLight(0xc4ccff, 1.05);
+    // Światła kierunkowe i otoczenia: stare natężenie × π (dawny mnożnik „legacy lights”).
+    scene.add(new THREE.HemisphereLight(0x8a94b8, 0x2a1010, 0.55 * Math.PI));
+    const sunlight = new THREE.DirectionalLight(0xc4ccff, 1.05 * Math.PI);
     sunlight.position.set(4, 11, 3);
     sunlight.castShadow = true;
     sunlight.shadow.mapSize.set(1024, 1024);
     Object.assign(sunlight.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
     sunlight.shadow.bias = -0.0008;
     scene.add(sunlight);
+    // Błysk trafień: kod walk ustawia `flash.level` w dawnych jednostkach (0–9),
+    // a natężenie liczymy dla typowej odległości błysku od figur (~1 j.).
     const flash = new THREE.PointLight(0xff2010, 0, 9, 2);
+    const flashScale = legacyPointIntensity(1, 1, 9);
+    Object.defineProperty(flash, 'level', {
+      get() { return this.intensity / flashScale; },
+      set(value) { this.intensity = value * flashScale; },
+    });
     scene.add(flash);
     // Niskie czerwone światło konturowe wydobywa krawędzie ciemnych pancerzy.
-    const crimsonRim = new THREE.PointLight(0x9d1020, 1.15, 18, 2);
+    const crimsonRim = new THREE.PointLight(0x9d1020, legacyPointIntensity(1.15, 6, 18), 18, 2);
     crimsonRim.position.set(-5, 3.2, -1.5);
     scene.add(crimsonRim);
 
@@ -82,9 +104,10 @@ export class SceneManager {
       pillar.position.set(x, 1.7, z); pillar.castShadow = true; scene.add(pillar);
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 8), new THREE.MeshBasicMaterial({ color: 0xffa030 }));
       flame.position.set(x, 3.95, z); scene.add(flame);
-      const light = new THREE.PointLight(0xff7a2a, 1.3, 16, 2);
+      const base = legacyPointIntensity(1.3, 8, 16);
+      const light = new THREE.PointLight(0xff7a2a, base, 16, 2);
       light.position.set(x, 4.2, z); scene.add(light);
-      torches.push({ L: light, fl: flame, ph: rnd(9) });
+      torches.push({ L: light, fl: flame, ph: rnd(9), base });
     }
 
     // Podczas pojedynku podest areny (górna powierzchnia na y = 0) zastępuje podłogę.

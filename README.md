@@ -54,17 +54,17 @@ Dodano komentarze po polsku opisujące odpowiedzialność klas i najważniejsze 
 
 ## Uruchomienie
 
-Gra jest opublikowana na Vercelu (projekt `krwawe-szachy`, wdrażany z tego repozytorium). Moduły ES wymagają serwera HTTP — nie uruchamiaj `index.html` bezpośrednio przez `file://`.
-
-W katalogu projektu uruchom:
+Projekt używa Vite i three.js z npm.
 
 ```bash
-python -m http.server 8000
+npm install
+npm run dev      # serwer deweloperski (też w sieci lokalnej, np. do testów na telefonie)
+npm run build    # wersja produkcyjna w dist/
+npm run preview  # podgląd builda
+npm test         # testy silnika szachowego i animacji
 ```
 
-Następnie otwórz `http://localhost:8000`.
-
-Three.js nadal jest ładowany z oryginalnego CDN (r128), a fonty z Google Fonts.
+Nagrania lektora leżą w `public/audio/voice/` (Vite kopiuje je bez zmian). Podgląd wszystkich modeli figur: `npm run dev`, potem `/tools/preview.html`.
 
 ## Weryfikacja
 
@@ -125,3 +125,11 @@ Podczas bicia plansza przechodzi w tryb pojedynku: pozostałe figury i elementy 
 - Repozytorium `TiedWithType/bloody-chess`, wdrożenie na Vercelu (projekt `krwawe-szachy`).
 - Lektor wyłącznie z nagrań (Piper, CC0); komentator AI zostaje tylko w artefakcie Claude.
 - Dźwięk bez trzasków: planowanie z wyprzedzeniem 35 ms, minimalne narastanie 6 ms, kompresor + limiter na końcu toru (także dla lektora), limit 40 jednoczesnych głosów, dławienie kroków i uderzeń, krótszy pogłos, płynne wyciszanie.
+
+## Wersja 9 — Vite i three.js 0.187
+
+- Vite 8 zamiast ładowania skryptów z CDN; three.js 0.187 z npm (wcześniej r128).
+- Wygląd zachowany: `ColorManagement.enabled = false` (kolory hex jak w r128), a natężenia świateł przeliczone na fizyczne jednostki funkcją `legacyPointIntensity` (`js/scene/SceneManager.js`). Błysk walk ustawia się przez `flash.level` w dawnych jednostkach.
+- `PCFSoftShadowMap` (usunięty w nowym three.js) zastąpiony `PCFShadowMap`; scalanie geometrii figur przez `BufferGeometryUtils.mergeGeometries`.
+- Wątek AI budowany przez Vite (`worker.format: 'es'`).
+- Na Vercelu: preset Vite (`npm run build`, katalog `dist`).

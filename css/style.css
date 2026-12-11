@@ -102,3 +102,4 @@ body.combat-mode::before,body.combat-mode::after{height:clamp(18px,4.5vh,42px);b
 #commentary.on{opacity:1;translate:-50% 0}
 #commentary small{display:block;font:700 10px/1.2 Orbitron,sans-serif;letter-spacing:.2em;color:var(--cyber-cyan);text-transform:uppercase;margin-bottom:4px}
 body.combat-mode #commentary{bottom:max(56px,7vh)}
+#btns .icon-button[hidden]{display:none}

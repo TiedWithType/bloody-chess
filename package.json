@@ -1,7 +1,17 @@
 {
+  "name": "bloody-chess",
   "type": "module",
   "private": true,
   "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
     "test": "node --test"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
   }
 }

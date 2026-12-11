@@ -1,13 +1,26 @@
 <!DOCTYPE html><html><body style="margin:0;background:#111">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- Podgląd wszystkich modeli figur: `npm run dev`, potem /tools/preview.html (opcjonalnie ?ry=1). -->
 <script type="module">
+import * as THREE from 'three';
 import { SceneManager } from '../js/scene/SceneManager.js';
 import { PieceFactory } from '../js/scene/PieceFactory.js';
-const sm=new SceneManager(THREE,(a=1,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a));
-const {renderer,scene,camera,materials}=sm.initialize();
-renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-const f=new PieceFactory(THREE,materials);
-'pnbrqk'.split('').forEach((t,i)=>{for(const [c,z] of [[t.toUpperCase(),1.6],[t,-.2]]){const o=f.createPiece(c);o.position.set(i*1.1-2.75,0,z);o.rotation.y=(z>0?0:Math.PI)+ (new URLSearchParams(location.search).get('ry')|0)*.6;scene.add(o);}});
-camera.position.set(0,2.6,6.2);camera.lookAt(0,.5,.6);
-renderer.render(scene,camera);window.done=true;
+const sm = new SceneManager(THREE, (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+const { renderer, scene, camera, materials } = sm.initialize();
+renderer.setSize(innerWidth, innerHeight);
+camera.aspect = innerWidth / innerHeight;
+camera.updateProjectionMatrix();
+const factory = new PieceFactory(THREE, materials);
+const turn = (new URLSearchParams(location.search).get('ry') | 0) * .6;
+'pnbrqk'.split('').forEach((t, i) => {
+  for (const [c, z] of [[t.toUpperCase(), 1.6], [t, -.2]]) {
+    const piece = factory.createPiece(c);
+    piece.position.set(i * 1.1 - 2.75, 0, z);
+    piece.rotation.y = (z > 0 ? 0 : Math.PI) + turn;
+    scene.add(piece);
+  }
+});
+camera.position.set(0, 2.6, 6.2);
+camera.lookAt(0, .5, .6);
+renderer.render(scene, camera);
+window.done = true;
 </script></body></html>
