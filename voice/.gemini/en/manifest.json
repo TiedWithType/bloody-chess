@@ -1,0 +1,14 @@
+{
+  "fight/3": {
+    "text": "Let blood be spilled!",
+    "voice": "fenrir"
+  },
+  "decap/2": {
+    "text": "Off with his head!",
+    "voice": "fenrir"
+  },
+  "check/1": {
+    "text": "Check! Protect the king!",
+    "voice": "fenrir"
+  }
+}

@@ -2,15 +2,23 @@
   "pl": {
     "piper": "pl_PL-darkman-medium",
     "gemini": {
-      "voice": "Dipper",
-      "model": "gemini-3.8-flash-tts"
+      "voice": "Fenrir",
+      "models": [
+        "gemini-3.8-flash-tts",
+        "gemini-3.8-flash-lite-tts",
+        "gemini-3.1-flash-tts-preview"
+      ]
     }
   },
   "en": {
     "piper": "en_US-john-medium",
     "gemini": {
-      "voice": "Dipper",
-      "model": "gemini-3.8-flash-tts"
+      "voice": "Fenrir",
+      "models": [
+        "gemini-3.8-flash-tts",
+        "gemini-3.8-flash-lite-tts",
+        "gemini-3.1-flash-tts-preview"
+      ]
     }
   }
 }

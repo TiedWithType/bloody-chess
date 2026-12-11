@@ -1,0 +1,78 @@
+{
+  "fight/3": {
+    "text": "Niech poleje się krew!",
+    "voice": "fenrir"
+  },
+  "decap/2": {
+    "text": "Głowa spada z karku!",
+    "voice": "fenrir"
+  },
+  "check/1": {
+    "text": "Szach dla króla!",
+    "voice": "fenrir"
+  },
+  "bisect/1": {
+    "text": "Rozpłatanie!",
+    "voice": "fenrir"
+  },
+  "bisect/2": {
+    "text": "Przecięty na pół!",
+    "voice": "fenrir"
+  },
+  "check/2": {
+    "text": "Król jest w opałach!",
+    "voice": "fenrir"
+  },
+  "decap/1": {
+    "text": "Dekapitacja!",
+    "voice": "fenrir"
+  },
+  "dismember/1": {
+    "text": "Krwawa rzeź!",
+    "voice": "fenrir"
+  },
+  "dismember/2": {
+    "text": "Kawałek po kawałku!",
+    "voice": "fenrir"
+  },
+  "draw/1": {
+    "text": "Remis. Nikt nie wygrał.",
+    "voice": "fenrir"
+  },
+  "execution/1": {
+    "text": "Czas na egzekucję!",
+    "voice": "fenrir"
+  },
+  "explode/1": {
+    "text": "Rozerwanie!",
+    "voice": "fenrir"
+  },
+  "explode/2": {
+    "text": "Rozsadzony od środka!",
+    "voice": "fenrir"
+  },
+  "fight/1": {
+    "text": "Do walki!",
+    "voice": "fenrir"
+  },
+  "fight/2": {
+    "text": "Do boju!",
+    "voice": "fenrir"
+  },
+  "fight/4": {
+    "text": "Tylko jeden przeżyje!",
+    "voice": "fenrir"
+  },
+  "firstBlood/1": {
+    "text": "Pierwsza krew!",
+    "voice": "fenrir"
+  },
+  "judgment/1": {
+    "text": "Wyrok niebios!",
+    "voice": "fenrir"
+  },
+  "judgment/2": {
+    "text": "Przecięty na pół!",
+    "voice": "fenrir"
+  }
+}

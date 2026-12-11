@@ -18,7 +18,11 @@ Głosy (`voices.json`):
 python3 tools/voice/gen.py ~/piper-voices pl en
 python3 tools/voice/gen.py ~/piper-voices pl --only fight/2 decap/1
 
-# Gemini TTS (klucz z Google AI Studio)
-GEMINI_API_KEY=... node tools/voice/gemini.mjs pl en
+# Gemini TTS, głos Fenrir (klucz z Google AI Studio)
+GEMINI_API_KEY=... node tools/voice/gemini.mjs pl en          # dogrywa brakujące i zmienione kwestie
 GEMINI_API_KEY=... node tools/voice/gemini.mjs pl --only fight/2
 ```
+
+Gemini na darmowym kluczu nagrywa ok. 10 kwestii dziennie na model (skrypt sam przechodzi przez
+3 modele). Nagrania zbiera w `voice/.gemini/<język>/` i kopiuje do gry dopiero, gdy cały język jest
+gotowy — w grze nie mieszają się dwa głosy. Wystarczy uruchamiać skrypt raz dziennie.
