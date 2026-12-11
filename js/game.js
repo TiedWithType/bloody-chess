@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import { ChessEngine } from './chess/ChessEngine.js';
 import { AudioManager } from './audio/AudioManager.js';
-import { CharacterFactory, playClip } from './scene/CharacterFactory.js';
 import { SceneManager } from './scene/SceneManager.js';
 import { AnimationManager } from './animation/AnimationManager.js';
 import { GameUI } from './game/GameUI.js';
-import { CombatEffects, FINISHER, selectRandomTechniques } from './game/CombatEffects.js';
-import { Dismemberment, keepCollapsed } from './game/Dismemberment.js';
+import { SKINS, SKIN_IDS, isSkinId } from './skins/index.ts';
 import { EffectsManager } from './game/EffectsManager.js';
 import { WeaponTrail } from './game/WeaponTrail.js';
 import { CameraController } from './scene/CameraController.js';
@@ -25,9 +23,6 @@ const {
   renderer, composer, resize, scene, camera, flash, materials, squares, torches,
   squarePosition, floorHeightAt, setArenaFloor,
 } = sceneManager.initialize();
-const characters = new CharacterFactory(materials);
-/** Figury w scenie (na planszy i walczące) — ich miksery animacji aktualizujemy co klatkę. */
-const living = new Set();
 const chess = new ChessEngine();
 const audio = new AudioManager(randomBetween);
 const S = audio.sound;
@@ -93,8 +88,17 @@ const cameraController = new CameraController({
 });
 const orbit = cameraController.orbit;
 
-const dismember = new Dismemberment({ scene, goreMaterial: materials.gore });
-const combatEffects = new CombatEffects({ effects, dismember, sound: S, flash, shake, tween, wait, ease, scene, materials });
+// ===== Skórki figur =====
+/** Usługi gry dla skórek (patrz js/skins/Skin.ts). */
+const skinContext = {
+  scene, effects, sound: S, flash, clock, ease, tween, wait, animateProperty, faceTowards, moveObject, shake,
+  impact: showImpact, random: randomBetween,
+};
+const SKIN_KEY = 'krwawe-szachy-skin';
+let skinId = 'heroes';
+try { const stored = localStorage.getItem(SKIN_KEY); if (isSkinId(stored)) skinId = stored; } catch { /* brak pamięci */ }
+/** Bieżąca skórka; podmieniana w menu (patrz chooseSkin). */
+let skin = null;
 
 // ===== Komentator AI, napisy i dymki =====
 let storedCommentator = null;
@@ -123,7 +127,7 @@ function showCommentary(text) {
 }
 // Opisy zdarzeń dla komentatora AI zostają po polsku; język odpowiedzi ustala prompt.
 const PL_PIECES = { p: 'pion', n: 'skoczek', b: 'goniec', r: 'wieża', q: 'hetman', k: 'król' };
-const PL_FINISHERS = { decap: 'dekapitacja', smash: 'zmiażdżenie', explode: 'rozerwanie', pierce: 'przeszycie', judgment: 'wyrok niebios', dismember: 'rzeź' };
+const PL_FINISHERS = { bisect: 'rozpłatanie', decap: 'dekapitacja', smash: 'zmiażdżenie', explode: 'rozerwanie', pierce: 'przeszycie', judgment: 'wyrok niebios', dismember: 'rzeź' };
 const pieceName = piece => `${piece.userData.w ? 'biały' : 'czarny'} ${PL_PIECES[piece.userData.t]}`;
 const squareName = sq => 'abcdefgh'[sq & 7] + ((sq >> 3) + 1);
 function materialCount() {
@@ -177,16 +181,15 @@ function setLabel(button, key) {
 }
 
 function createPiece(p, sq) {
-  const piece = characters.createPiece(p);
+  const piece = skin.createPiece(p);
   piece.position.copy(squarePosition(sq));
   piece.rotation.y = homeAngle(piece);
   piece.userData.sq = sq;
   scene.add(piece);
-  living.add(piece);
   return piece;
 }
 function removePiece(piece) {
-  living.delete(piece);
+  skin.release(piece);
   effects.disposeObject(piece);
 }
 function placePieces() {
@@ -270,33 +273,6 @@ function choosePromotion(candidates) {
   });
 }
 
-// ===== Pojedynek: klipy animacji postaci =====
-function towards(from, to) { return to.position.clone().sub(from.position).setY(0).normalize(); }
-const stance = piece => playClip(piece, 'Idle_Attacking', { fade: .2 });
-const clipLength = (piece, name) => piece.userData.actions[name]?.getClip().duration ?? .7;
-const torsoOf = piece => (piece.userData.bones.Torso || piece.userData.model).getWorldPosition(new V3());
-
-function applyKnockback(target, source, amount, duration = .25) {
-  const d = towards(source, target), p0 = target.position.clone();
-  return tween(duration, k => {
-    const s = Math.sin(k * Math.PI) * amount;
-    target.position.set(p0.x + d.x * s, p0.y, p0.z + d.z * s);
-  });
-}
-/** Przewrót w bok (klip „Roll”) i powrót na miejsce. */
-function dodge(defender, attacker) {
-  const forward = towards(attacker, defender);
-  const side = new V3(-forward.z, 0, forward.x).multiplyScalar(Math.random() < .5 ? 1 : -1);
-  const p0 = defender.position.clone();
-  const angle = defender.rotation.y;
-  defender.rotation.y = Math.atan2(side.x, side.z);
-  playClip(defender, 'Roll', { once: true, timeScale: 1.4, fade: .05 });
-  S.whoosh(.6);
-  return tween(.7, k => {
-    defender.position.copy(p0).addScaledVector(side, Math.sin(k * Math.PI) * .55);
-    if (k > .55) defender.rotation.y = angle;
-  }, ease.io);
-}
 /** Trafienie: iskry, rozbłysk 3D, błysk światła, stop-klatka. */
 function showImpact(position, color = 0xffc36b, strength = 1) {
   effects.emitImpactSparks(position, Math.round(54 * strength));
@@ -309,59 +285,6 @@ function showImpact(position, color = 0xffc36b, strength = 1) {
   S.clang();
   S.thud(.62 * strength);
 }
-/**
- * Jeden cios z klipu postaci. outcome: 'block' | 'hit' | 'dodge' | 'graze'.
- * Kontakt następuje w połowie klipu; obie postacie wracają potem do postawy bojowej.
- */
-async function performStrike(attacker, defender, outcome, clipIndex = 0) {
-  const a = attacker.userData, d = defender.userData;
-  const clip = a.attackClips[clipIndex % a.attackClips.length];
-  const length = clipLength(attacker, clip);
-  playClip(attacker, clip, { once: true, fade: .08 });
-  S.whoosh(1.1);
-  const dodging = outcome === 'dodge' ? wait(length * .15).then(() => dodge(defender, attacker)) : null;
-  await wait(length * .5);
-  const contact = a.tip.getWorldPosition(new V3());
-  if (outcome === 'block') {
-    playClip(defender, 'RecieveHit_Attacking', { once: true, fade: .05 });
-    showImpact(contact, 0xffd27a, .8);
-    applyKnockback(defender, attacker, .12);
-  } else if (outcome === 'hit' || outcome === 'graze') {
-    playClip(defender, 'RecieveHit', { once: true, fade: .05 });
-    const forward = towards(attacker, defender);
-    effects.emitBloodParticles(torsoOf(defender), forward.setY(.5), outcome === 'hit' ? 30 : 14, 3.2, .5);
-    S.thud(.7); S.splat(.6); S.grunt(d.w); shake(.15); clock.hitStop(90);
-    applyKnockback(defender, attacker, outcome === 'hit' ? .18 : .1);
-    if (outcome === 'hit') effects.createGroundPool(defender.position, .35, 1.5);
-  } else {
-    S.whoosh(.9);
-  }
-  await wait(length * .5);
-  if (dodging) await dodging;
-  stance(attacker);
-  stance(defender);
-  await wait(.12);
-}
-/** Wymiany ciosów przed egzekucją (patrz COMBAT_TECHNIQUES). */
-async function playTechnique(name, A, V) {
-  if (name === 'block') return performStrike(A, V, 'block', 0);
-  if (name === 'counter') { await performStrike(A, V, 'block', 1); return performStrike(V, A, 'block', 0); }
-  if (name === 'dodge') { await performStrike(A, V, 'dodge', 1); return performStrike(V, A, 'graze', 0); }
-  if (name === 'feint') return performStrike(A, V, 'graze', 1);
-  // clash: obaj tną jednocześnie, ostrza zderzają się w połowie drogi.
-  const clipA = A.userData.attackClips[0], clipV = V.userData.attackClips[0];
-  playClip(A, clipA, { once: true, fade: .08 });
-  playClip(V, clipV, { once: true, fade: .08 });
-  S.whoosh(1.2);
-  await wait(Math.min(clipLength(A, clipA), clipLength(V, clipV)) * .5);
-  showImpact(A.position.clone().lerp(V.position, .5).setY(.75), 0xffb34d, 1.3);
-  applyKnockback(A, V, .14);
-  applyKnockback(V, A, .14);
-  await wait(.45);
-  stance(A); stance(V);
-  await wait(.15);
-}
-
 // ===== Arena =====
 function createArena(center) {
   const group = new THREE.Group();
@@ -421,13 +344,6 @@ function showBanner(title, subtitle) {
   setTimeout(() => $('vig').classList.remove('on'), 1700);
 }
 
-let previousComboKey = null;
-/** Na czas walki figura schodzi z cokołu (stoi na podeście areny). */
-function setPedestal(piece, on) {
-  const u = piece.userData;
-  u.pedestal.visible = on;
-  u.rig.position.y = on ? 0 : -u.pedestalHeight;
-}
 async function resolveCaptureCombat(A, V) {
   const ap = A.position.clone(), vp = V.position.clone();
   const midpoint = ap.clone().add(vp).multiplyScalar(.5).setY(0);
@@ -445,45 +361,25 @@ async function resolveCaptureCombat(A, V) {
   setArenaFloor({ x: midpoint.x, z: midpoint.z, r: 3.15 });
   effects.arenaActive = true;
   embers.setCenter(midpoint.x, midpoint.z);
-  setPedestal(A, false);
-  setPedestal(V, false);
-  // Atakujący wbiega na arenę, obrońca czeka w postawie bojowej.
-  const gap = .55;
-  A.position.copy(midpoint).addScaledVector(dir, -gap - 1.4).setY(0);
-  V.position.copy(midpoint).addScaledVector(dir, gap).setY(0);
-  A.rotation.y = Math.atan2(dir.x, dir.z);
-  V.rotation.y = Math.atan2(-dir.x, -dir.z);
-  stance(V);
+  const duel = { midpoint, dir, side };
   trails[0].attach(A); trails[1].attach(V);
-
-  const bounds = { width: 1.55, height: 1.25 };
   showCombatTitle(A, V);
   announcer.announce(firstBlood ? 'fight' : 'firstBlood');
   firstBlood = true;
-  cameraController.setCinematicShot(midpoint.clone().addScaledVector(dir, -gap), V.position, false, bounds);
-  playClip(A, 'Run', { fade: .1 });
-  const runFrom = A.position.clone(), runTo = midpoint.clone().addScaledVector(dir, -gap);
-  let lastStep = -1;
-  await tween(.55, k => {
-    A.position.lerpVectors(runFrom, runTo, k);
-    const n = Math.floor(k * 5);
-    if (n !== lastStep) { lastStep = n; S.step(); }
-  }, ease.lin);
-  stance(A);
-  await wait(.35);
+  cameraController.setCinematicShot(midpoint.clone().addScaledVector(dir, -.55), V.position.clone(), false, { width: 1.55, height: 1.25 });
+  await skin.enterArena(A, V, duel);
+  const bounds = skin.cameraBounds(A, V);
 
   if (fullFights) {
-    S.grunt(A.userData.w);
-    const combo = selectRandomTechniques(Math.random, previousComboKey);
-    previousComboKey = combo.key;
-    for (let i = 0; i < combo.techniques.length; i++) {
+    const techniques = skin.pickTechniques();
+    for (let i = 0; i < techniques.length; i++) {
       cameraController.setCinematicShot(A.position, V.position, i % 2 === 1, bounds);
-      await playTechnique(combo.techniques[i], A, V);
+      await skin.playTechnique(techniques[i], A, V);
     }
   }
-  await performStrike(A, V, 'hit', 0);
+  await skin.finalStrike(A, V);
 
-  const kind = FINISHER[A.userData.t];
+  const kind = skin.finishers[A.userData.t];
   cameraController.setCinematicShot(A.position, V.position, true, bounds);
   await wait(.22);
   showBanner(t('execution'), t('finisher')[kind]);
@@ -492,16 +388,14 @@ async function resolveCaptureCombat(A, V) {
   await wait(.35);
   trails[1].detach();
   clock.slow(1.5);
-  await combatEffects.finishers[kind](A, V, dir, side);
+  await skin.execute(kind, A, V, duel);
   await wait(.5);
-  living.delete(V);
+  skin.release(V);
   await effects.removeFallenRemains(V);
 
   trails[0].detach();
   A.position.copy(ap);
-  A.scale.setScalar(1);
-  setPedestal(A, true);
-  playClip(A, 'Idle', { fade: .2 });
+  skin.leaveArena(A);
   cameraController.cinematicShot = null;
   disposeArena(arena);
   setArenaFloor(null);
@@ -515,16 +409,11 @@ async function resolveCaptureCombat(A, V) {
 }
 
 // ===== Ruchy =====
-/** Przejście na pole: chód albo bieg z klipu; skoczek (mnich) przeskakuje z przewrotem. */
+/** Przejście na pole; animację wybiera skórka. Skoczek przeskakuje nad innymi. */
 async function travel(piece, toSq) {
-  const to = squarePosition(toSq), dist = piece.position.distanceTo(to);
-  if (dist < .02) { piece.position.copy(to); return; }
-  await faceTowards(piece, to, .15);
-  const jump = piece.userData.t === 'n';
-  playClip(piece, jump ? 'Roll' : dist > 2.5 ? 'Run' : 'Walk', { fade: .12, timeScale: jump ? .9 : 1 });
-  await moveObject(piece, to, (jump ? .5 : dist > 2.5 ? .16 : .3) + dist * (dist > 2.5 ? .18 : .32), jump);
+  const to = squarePosition(toSq);
+  if (piece.position.distanceTo(to) > .02) await skin.travel(piece, to, piece.userData.t === 'n');
   piece.position.copy(to);
-  playClip(piece, 'Idle', { fade: .2 });
 }
 
 async function executeMove(m, promotionChoices = null) {
@@ -539,7 +428,7 @@ async function executeMove(m, promotionChoices = null) {
     objs[m.capSq] = null;
     V.userData.sq = undefined;
     const victimWhite = V.userData.w;
-    const kind = FINISHER[A.userData.t];
+    const kind = skin.finishers[A.userData.t];
     // Komentarz AI liczy się w tle, w czasie walki; po walce zwykle jest już gotowy.
     const aiRequest = commentator.comment(aiEvent(
       `${pieceName(A)} bije na polu ${squareName(m.capSq)} i ${pieceName(V)} ginie. Egzekucja: ${PL_FINISHERS[kind]}.`, victimWhite));
@@ -598,8 +487,8 @@ async function executeMove(m, promotionChoices = null) {
       .then(ai => ai?.comment && showCommentary(ai.comment));
     S.gong();
     clock.slow(1.2);
-    living.delete(king);
-    await combatEffects.finishKing(king);
+    await skin.finishKing(king);
+    skin.release(king);
     await wait(.6);
     cameraController.cinematicShot = null;
     return finishGame(t('mateTitle'), t('mateText', { winner: t('winner')[winnerSide] }));
@@ -719,26 +608,51 @@ addEventListener('pointerdown', () => {
   }
 }, { capture: true });
 
-// Wczytanie modeli postaci; do tego czasu przyciski startu czekają.
+// ===== Wczytanie skórki; do tego czasu przyciski startu czekają =====
 const startButtons = ['bAI', 'b2P'].map($);
-startButtons.forEach(button => { button.disabled = true; });
 const loadingLabel = $('loading');
 let loadingProgress = 0;
+let skinRequest = 0;
 const showLoading = () => { loadingLabel.textContent = t('loading', { p: Math.round(loadingProgress * 100) }); };
-characters.load(progress => { loadingProgress = progress; showLoading(); })
-  .then(() => {
+function markSkinButtons() {
+  document.querySelectorAll('[data-skin]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.skin === skinId)));
+}
+/** Wczytuje skórkę i podmienia nią figury na planszy (stan partii zostaje). */
+async function chooseSkin(id) {
+  if (busy || !SKIN_IDS.includes(id)) return;
+  const request = ++skinRequest;
+  skinId = id;
+  markSkinButtons();
+  startButtons.forEach(button => { button.disabled = true; });
+  loadingProgress = 0;
+  delete loadingLabel.dataset.i18n;
+  loadingLabel.hidden = false;
+  showLoading();
+  try {
+    const next = await SKINS[id](skinContext, materials);
+    await next.load(progress => { loadingProgress = progress; showLoading(); });
+    if (request !== skinRequest || busy) return;
+    objs.forEach(o => o && removePiece(o));
+    objs = [];
+    skin = next;
+    try { localStorage.setItem(SKIN_KEY, id); } catch { /* brak pamięci */ }
+    if (!state) {
+      // Podgląd planszy za menu.
+      state = chess.createInitialPosition();
+      history = [chess.positionKey(state)];
+    }
+    placePieces();
     loadingLabel.hidden = true;
     startButtons.forEach(button => { button.disabled = false; });
-    // Podgląd planszy za menu.
-    state = chess.createInitialPosition();
-    history = [chess.positionKey(state)];
-    placePieces();
-  })
-  .catch(error => {
+  } catch (error) {
     console.error(error);
+    if (request !== skinRequest) return;
     loadingLabel.dataset.i18n = 'loadFail';
     loadingLabel.textContent = t('loadFail');
-  });
+  }
+}
+document.querySelectorAll('[data-skin]').forEach(button => { button.onclick = () => chooseSkin(button.dataset.skin); });
+chooseSkin(skinId);
 orbit.th = .5;
 
 // ===== Jakość: na słabszych telefonach wyłączamy poświatę i obniżamy rozdzielczość =====
@@ -769,10 +683,7 @@ function renderFrame(now) {
   animation.update(delta);
   effects.updateWorldPhysics(delta, time);
   embers.update(realDelta, time);
-  for (const piece of living) {
-    piece.userData.mixer.update(delta);
-    if (piece.userData.collapsed.length) keepCollapsed(piece);
-  }
+  skin?.update(delta, time);
   trails.forEach(trail => trail.update(realDelta));
   const base = cameraController.update(realDelta * (clock.skip ? 3 : 1), !$('menu').hidden);
   if (effects.shakeAmount > .001) {

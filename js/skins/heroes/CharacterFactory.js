@@ -25,7 +25,7 @@ export const ATTACK_CLIPS = {
 const WEAPON_MESH = /Sword|Staff|Dagger|Bow/;
 /** Wysokość korony nad punktem obrotu kości głowy (w jednostkach planszy). */
 const CROWN_OFFSET = { Warrior: .27, Cleric: .24 };
-const MODEL_URL = name => `${import.meta.env?.BASE_URL ?? '/'}models/${name}.glb`;
+const MODEL_URL = name => `${import.meta.env?.BASE_URL ?? '/'}skins/heroes/${name}.glb`;
 
 export class CharacterFactory {
   constructor(materials) {

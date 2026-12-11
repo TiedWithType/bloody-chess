@@ -106,6 +106,9 @@ body.combat-mode #commentary{bottom:max(56px,7vh)}
 
 .card .loading{font:600 14px Rajdhani,system-ui,sans-serif;color:#d9a441;letter-spacing:.04em;margin:12px 0 0}
 .lang-code{font:800 14px Orbitron,sans-serif;letter-spacing:.04em}
-.lang-switch{display:flex;justify-content:center;gap:8px;margin:14px 0 4px}
-.lang-switch button{min-width:96px;padding:8px 12px;font-size:14px}
-.lang-switch button[aria-pressed="true"]{border-color:var(--red);color:#fff0e8;background:#2a0d12}
+.options{display:grid;gap:10px;margin:16px 0 6px}
+.option{display:grid;grid-template-columns:minmax(84px,auto) 1fr;align-items:center;gap:10px;text-align:left}
+.option-label{font:700 13px Rajdhani,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#9d917e}
+.choice{display:flex;gap:6px;flex-wrap:wrap}
+.choice button{flex:1 1 0;min-width:0;min-height:40px;padding:6px 10px;font-size:14px}
+.choice button[aria-pressed="true"]{border-color:var(--red);color:#fff0e8;background:#2a0d12}

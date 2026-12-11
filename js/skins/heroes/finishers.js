@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { playClip } from '../scene/CharacterFactory.js';
+import { playClip } from './CharacterFactory.js';
 
 /**
  * Egzekucje kończące pojedynek. Każda figura ma własną, dopasowaną do broni:
@@ -9,43 +9,14 @@ import { playClip } from '../scene/CharacterFactory.js';
  *  wieża (łuczniczka)        – przeszycie salwą strzał
  *  hetman (kleryczka)        – wyrok niebios: promień światła rozcina wpół
  *  król (wojownik, miecz)    – rzeź: ręka, głowa, tułów
+ * Mapa figura → egzekucja: HeroesSkin.finishers.
  */
-export const FINISHER = { p: 'decap', n: 'smash', b: 'explode', r: 'pierce', q: 'judgment', k: 'dismember' };
-
-/**
- * Wymiany ciosów w pełnym pojedynku (przed egzekucją):
- *  block   – atak zablokowany (iskry), counter – blok i natychmiastowa kontra obrońcy,
- *  dodge   – obrońca robi przewrót w bok, atak trafia w powietrze,
- *  feint   – szybki, krótki cios i odskok, clash – obaj tną jednocześnie, ostrza się zderzają.
- */
-export const COMBAT_TECHNIQUES = ['block', 'counter', 'dodge', 'feint', 'clash'];
-
-/** Losuje 2–3 różne wymiany i unika identycznej sekwencji jak w poprzednim starciu. */
-export function selectRandomTechniques(random = Math.random, previousKey = null) {
-  const draw = () => {
-    const pool = [...COMBAT_TECHNIQUES];
-    for (let index = pool.length - 1; index > 0; index--) {
-      const swap = Math.floor(random() * (index + 1));
-      [pool[index], pool[swap]] = [pool[swap], pool[index]];
-    }
-    const techniques = pool.slice(0, 2 + Math.floor(random() * 2));
-    return { techniques, key: techniques.join('|') };
-  };
-  let combo = draw();
-  for (let attempt = 0; combo.key === previousKey && attempt < 8; attempt++) combo = draw();
-  if (combo.key === previousKey) {
-    combo.techniques[combo.techniques.length - 1] = COMBAT_TECHNIQUES.find(name => !combo.techniques.includes(name));
-    combo.key = combo.techniques.join('|');
-  }
-  return combo;
-}
-
 const V3 = THREE.Vector3;
 const up = new V3(0, 1, 0);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const spin = s => new V3(rnd(-s, s), rnd(-s, s), rnd(-s, s));
 
-export class CombatEffects {
+export class HeroFinishers {
   constructor({ effects, dismember, sound, flash, shake, tween, wait, ease, scene, materials }) {
     const S = sound;
     const blood = (...args) => effects.emitBloodParticles(...args);

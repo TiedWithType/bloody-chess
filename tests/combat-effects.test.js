@@ -1,18 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMBAT_TECHNIQUES, selectRandomTechniques } from '../js/game/CombatEffects.js';
+import { Skin } from '../js/skins/Skin.ts';
 
-test('każde starcie losuje dwie albo trzy różne techniki', () => {
+class TestSkin extends Skin {
+  techniques = ['a', 'b', 'c', 'd', 'e'];
+}
+
+test('każde starcie losuje dwie albo trzy różne techniki skórki', () => {
+  const skin = new TestSkin({});
   for (let index = 0; index < 100; index++) {
-    const result = selectRandomTechniques();
-    assert.ok(result.techniques.length >= 2 && result.techniques.length <= 3);
-    assert.equal(new Set(result.techniques).size, result.techniques.length);
-    assert.ok(result.techniques.every(name => COMBAT_TECHNIQUES.includes(name)));
+    const combo = skin.pickTechniques();
+    assert.ok(combo.length >= 2 && combo.length <= 3);
+    assert.equal(new Set(combo).size, combo.length);
+    assert.ok(combo.every(name => skin.techniques.includes(name)));
   }
 });
 
 test('kolejna kombinacja nie powtarza identycznej sekwencji', () => {
-  const first = selectRandomTechniques(() => 0.2);
-  const second = selectRandomTechniques(() => 0.2, first.key);
-  assert.notEqual(second.key, first.key);
+  const skin = new TestSkin({});
+  const first = skin.pickTechniques(() => 0.2).join('|');
+  const second = skin.pickTechniques(() => 0.2).join('|');
+  assert.notEqual(second, first);
 });

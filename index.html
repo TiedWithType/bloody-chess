@@ -49,12 +49,24 @@
     <p data-i18n="intro">Każde bicie to pojedynek na śmierć. Zwycięzca kończy rywala egzekucją, a krew zostaje na planszy do końca partii.</p>
     <p class="loading" id="loading" aria-live="polite">Wczytywanie wojowników…</p>
     <div class="col">
-      <button class="pri" id="bAI" data-i18n="playAI">Graj z komputerem (białe)</button>
-      <button id="b2P" data-i18n="play2P">Dwóch graczy na jednym telefonie</button>
+      <button class="pri" id="bAI" data-i18n="playAI" disabled>Graj z komputerem (białe)</button>
+      <button id="b2P" data-i18n="play2P" disabled>Dwóch graczy na jednym telefonie</button>
     </div>
-    <div class="lang-switch" role="group" aria-label="Język / Language">
-      <button type="button" data-lang="pl" lang="pl">Polski</button>
-      <button type="button" data-lang="en" lang="en">English</button>
+    <div class="options">
+      <div class="option">
+        <span class="option-label" data-i18n="skin">Styl figur</span>
+        <div class="choice" role="group" data-i18n-label="skin">
+          <button type="button" data-skin="heroes" data-i18n="skinHeroes">Bohaterowie</button>
+          <button type="button" data-skin="legacy" data-i18n="skinLegacy">Klasyczne</button>
+        </div>
+      </div>
+      <div class="option">
+        <span class="option-label" data-i18n="languageLabel">Język</span>
+        <div class="choice" role="group" aria-label="Język / Language">
+          <button type="button" data-lang="pl" lang="pl">Polski</button>
+          <button type="button" data-lang="en" lang="en">English</button>
+        </div>
+      </div>
     </div>
     <p class="tip" data-i18n="tip">Dotknij figurę, potem pole. Przeciągnij palcem, żeby obrócić kamerę, uszczypnij, żeby przybliżyć. Podczas walki dotknij ekranu, żeby ją przewinąć.</p>
   </div>
