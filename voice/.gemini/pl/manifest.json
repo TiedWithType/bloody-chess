@@ -74,5 +74,17 @@
   "judgment/2": {
     "text": "Przecięty na pół!",
     "voice": "fenrir"
+  },
+  "mateBlack/1": {
+    "text": "To jest szach mat! Zwyciężają czarne!",
+    "voice": "fenrir"
+  },
+  "mateWhite/1": {
+    "text": "To jest szach mat! Zwyciężają białe!",
+    "voice": "fenrir"
+  },
+  "pierce/1": {
+    "text": "Przeszyty na wylot!",
+    "voice": "fenrir"
   }
 }
