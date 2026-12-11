@@ -1,0 +1,16 @@
+{
+  "pl": {
+    "piper": "pl_PL-darkman-medium",
+    "gemini": {
+      "voice": "Dipper",
+      "model": "gemini-3.8-flash-tts"
+    }
+  },
+  "en": {
+    "piper": "en_US-john-medium",
+    "gemini": {
+      "voice": "Dipper",
+      "model": "gemini-3.8-flash-tts"
+    }
+  }
+}

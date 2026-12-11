@@ -2,13 +2,13 @@ import { VOICE_LINES } from './voice-lines.js';
 
 /**
  * Lektor areny.
- * - Stałe okrzyki odtwarza z nagrań (audio/voice/<język>/*.mp3) przez WebAudio — brzmią tak samo
+ * - Stałe okrzyki odtwarza z nagrań (audio/voice/<język>/<rodzaj>/<n>.mp3) przez WebAudio — brzmią tak samo
  *   na każdym telefonie i nie zależą od głosów systemu.
  * - Tekst dynamiczny (komentarz AI) czyta głosem Claude'a (możliwość `tts` artefaktu),
  *   a gdy jej nie ma — systemową syntezą mowy.
  * - Ważniejsza kwestia nie jest przerywana mniej ważną; efekty są ściszane, gdy lektor mówi.
  */
-// Pliki leżą w public/audio/voice/<język> — Vite kopiuje je bez zmian do katalogu wyjściowego.
+// Pliki leżą w public/audio/voice/<język>/<rodzaj> — Vite kopiuje je bez zmian do katalogu wyjściowego.
 const VOICE_URL = (lang, id) => `${import.meta.env?.BASE_URL ?? '/'}audio/voice/${lang}/${id}.mp3`;
 const SPEECH_LANG = { pl: 'pl-PL', en: 'en-US' };
 

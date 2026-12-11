@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { TEXT } from '../js/i18n.js';
-import { VOICE_LINES } from '../js/audio/voice-lines.js';
+import { buildVoiceLines } from '../js/audio/voice-manifest.js';
+
+// W testach (bez Vite) kwestie czytamy z dysku tak, jak robi to import.meta.glob.
+const root = new URL('../voice/', import.meta.url);
+const VOICE_LINES = buildVoiceLines(readdirSync(root, { recursive: true })
+  .filter(f => f.endsWith('.txt'))
+  .map(f => [`/voice/${f.replaceAll('\\', '/')}`, readFileSync(new URL(f, root), 'utf8')]));
 import { FINISHER } from '../js/game/CombatEffects.js';
 
 const shape = value => value && typeof value === 'object'
