@@ -220,6 +220,9 @@ export class SceneManager {
 
   /** Poziom jakości: 2 – poświata i okluzja, 1 – sama poświata, 0 – bez efektów (wolne telefony). */
   render(quality: number) {
+    // Statystyki (wywołania rysowania) liczone za całą klatkę, nie za ostatni przebieg composera.
+    this.renderer.info.autoReset = false;
+    this.renderer.info.reset();
     this.ao.enabled = quality >= 2;
     if (quality >= 1) this.composer.render();
     else this.renderer.render(this.scene, this.camera);

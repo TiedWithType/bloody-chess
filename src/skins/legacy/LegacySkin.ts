@@ -3,6 +3,7 @@ import { Skin, type CameraBounds, type Duel, type PieceType, type SkinContext } 
 import type { SharedMaterials } from '../../scene/SceneManager.ts';
 import { PieceFactory, CARRY_ANGLE, type LegacyPiece } from './PieceFactory.ts';
 import { LegacyFinishers } from './finishers.ts';
+import { StaticPieces } from './StaticPieces.ts';
 
 
 /**
@@ -18,11 +19,14 @@ export class LegacySkin extends Skin<LegacyPiece> {
   private readonly fx: LegacyFinishers;
   /** walczący: lekko sprężynują i kołyszą tułowiem */
   private readonly fighters = new Set<LegacyPiece>();
+  /** stojące figury jako instancje wypieczonych brył (patrz StaticPieces) */
+  private readonly statics: StaticPieces;
 
   constructor(ctx: SkinContext, shared: SharedMaterials) {
     super(ctx);
     const materials = { ...shared, ...createLegacyMaterials() };
     this.factory = new PieceFactory(materials);
+    this.statics = new StaticPieces(ctx.scene, code => this.factory.createPiece(code));
     const { effects } = ctx;
     this.fx = new LegacyFinishers({
       THREE, V3: THREE.Vector3, randomBetween: ctx.random,
@@ -42,15 +46,18 @@ export class LegacySkin extends Skin<LegacyPiece> {
   createPiece(code: string): LegacyPiece {
     const piece = this.factory.createPiece(code);
     this.pieces.add(piece);
+    this.statics.sleep(piece);
     return piece;
   }
 
   release(piece: LegacyPiece) {
     super.release(piece);
     this.fighters.delete(piece);
+    this.statics.forget(piece);
   }
 
   update(_delta: number, time: number) {
+    this.statics.sync();
     for (const piece of this.fighters) {
       const u = piece.userData, phase = u.w ? 0 : 1.7;
       u.rig.position.y = Math.abs(Math.sin(time * 5 + phase)) * .025;
@@ -61,11 +68,16 @@ export class LegacySkin extends Skin<LegacyPiece> {
 
   async travel(piece: LegacyPiece, to: THREE.Vector3, jump: boolean) {
     const dist = piece.position.distanceTo(to);
+    this.statics.wake(piece);
     await this.ctx.faceTowards(piece, to, .15);
     await this.ctx.moveObject(piece, to, .22 + dist * .17, jump);
+    // Po dojściu figura znów stoi — wraca do tańszej, wypieczonej postaci.
+    if (!this.fighters.has(piece)) this.statics.sleep(piece);
   }
 
   arrange(A: LegacyPiece, V: LegacyPiece, { midpoint, dir }: Duel) {
+    this.statics.wake(A);
+    this.statics.wake(V);
     A.position.copy(midpoint).addScaledVector(dir, -.62).setY(0);
     V.position.copy(midpoint).addScaledVector(dir, .62).setY(0);
   }
@@ -129,7 +141,10 @@ export class LegacySkin extends Skin<LegacyPiece> {
     this.drawWeapon(A, false);
   }
 
-  finishKing(king: LegacyPiece) { return this.fx.finishKing(king); }
+  finishKing(king: LegacyPiece) {
+    this.statics.wake(king);
+    return this.fx.finishKing(king);
+  }
 
   // ===== Ruchy części ciała =====
 

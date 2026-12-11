@@ -33,7 +33,8 @@ src/
     Skin.ts                     interfejs skórki (figury, chód, ciosy, egzekucje)
     index.ts                    rejestr skórek (ładowane leniwie)
     heroes/                     postacie ze szkieletem, gore po kościach
-    legacy/                     pierwsze modele i walki („Klasyczne”)
+    legacy/                     pierwsze modele i walki („Klasyczne”); stojące figury jako
+                                instancje wypieczonych brył (StaticPieces)
   scene/                        scena, kamera, jakość (poświata na mocnych telefonach)
   effects/                      krew, szczątki, iskry, smugi ostrzy, żar
   audio/                        efekty (WebAudio), lektor z nagrań
