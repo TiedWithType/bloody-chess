@@ -79,9 +79,35 @@ function quiescenceSearch(s,a,bt,d){const st=evaluatePositionForWhite(s.b)*(s.tu
 /** Przeszukuje drzewo ruchów algorytmem negamax z alfa-beta. */
 function negamaxSearch(s,d,a,bt,ply){if(d===0)return quiescenceSearch(s,a,bt,0);const ms=generateLegalMoves(s);if(!ms.length)return isKingInCheck(s)?-100000+ply:0;if(s.half>=100)return 0;
   ms.sort(compareMovePriority);let best=-1e9;for(const m of ms){const v=-negamaxSearch(applyMove(s,m),d-1,-bt,-a,ply+1);if(v>best)best=v;if(v>a)a=v;if(a>=bt)break;}return best;}
-/** Wybiera ruch komputera na zadanej głębokości analizy. */
-function chooseComputerMove(s,depth){const ms=generateLegalMoves(s).sort(compareMovePriority);let best=ms[0],bv=-1e9,a=-1e9;
-  for(const m of ms){const v=-negamaxSearch(applyMove(s,m),depth-1,-1e9,-a,1);if(v+Math.random()*14>bv){bv=v+Math.random()*14;best=m;}if(v>a)a=v;}return best;}
+/**
+ * Poziomy trudności komputera.
+ * depth – głębokość analizy (półruchy), noise – losowy szum oceny w centypionach (im większy, tym częstsze pomyłki),
+ * think – ile sekund komputer co najmniej „myśli” (żeby gracz widział namysł), timeBudget – trudny pogłębia analizę,
+ * dopóki starcza czasu.
+ */
+const LEVELS={
+  easy:{depth:2,noise:160,think:[1.2,2.2]},
+  normal:{depth:3,noise:40,think:[1.8,3]},
+  hard:{depth:4,noise:8,think:[2.4,4],timeBudget:3},
+};
+/** Ocenia ruchy z korzenia na głębokości `depth`; zwraca listę [ruch, ocena]. */
+function scoreRootMoves(s,ms,depth){let a=-1e9;const out=[];
+  for(const m of ms){const v=-negamaxSearch(applyMove(s,m),depth-1,-1e9,-a,1);out.push([m,v]);if(v>a)a=v;}
+  return out;}
+/**
+ * Wybiera ruch komputera. options: liczba (głębokość) albo { depth, noise, timeBudget } — np. LEVELS.hard.
+ * Z timeBudget analiza pogłębia się o półruch, dopóki poprzednia iteracja zmieściła się w budżecie.
+ */
+function chooseComputerMove(s,options=4){
+  const {depth,noise=14,timeBudget=0}=typeof options==='number'?{depth:options}:options;
+  let ms=generateLegalMoves(s).sort(compareMovePriority);if(!ms.length)return null;
+  const start=Date.now();let scored=scoreRootMoves(s,ms,depth);
+  for(let d=depth+1;timeBudget&&d<=depth+2;d++){
+    const used=(Date.now()-start)/1000;if(used*8>timeBudget)break; // kolejny poziom trwa zwykle kilka razy dłużej (na telefonie odpada sam)
+    ms=scored.sort((x,y)=>y[1]-x[1]).map(([m])=>m);scored=scoreRootMoves(s,ms,d);}
+  let best=scored[0][0],bv=-1e9;
+  for(const [m,v] of scored){const r=v+(Math.random()-.5)*2*noise;if(r>bv){bv=r;best=m;}}
+  return best;}
 
 /** Klucz pozycji do wykrywania powtórzeń (układ, strona, roszady, en passant). */
 const positionKey=s=>s.b.map(p=>p||'.').join('')+s.turn+(s.cr.K?'K':'')+(s.cr.Q?'Q':'')+(s.cr.k?'k':'')+(s.cr.q?'q':'')+s.ep;
@@ -93,4 +119,4 @@ function isInsufficientMaterial(b){
   if(rest.every(([t])=>t==='b')){const c=rest.map(([,i])=>((i&7)+(i>>3))%2);return c.every(x=>x===c[0]);}
   return false;
 }
-export { positionKey, isInsufficientMaterial, createInitialPosition, generateLegalMoves, applyMove, findKingSquare, isKingInCheck, chooseComputerMove };
+export { LEVELS, positionKey, isInsufficientMaterial, createInitialPosition, generateLegalMoves, applyMove, findKingSquare, isKingInCheck, chooseComputerMove };

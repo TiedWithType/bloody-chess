@@ -24,3 +24,13 @@ test('komputer wybiera ruch z listy legalnych ruchów', () => {
   const computerMove = chess.chooseComputerMove(position, 2);
   assert.ok(legalMoves.some(move => move.from === computerMove.from && move.to === computerMove.to));
 });
+
+test('każdy poziom trudności wybiera legalny ruch', async () => {
+  const { LEVELS, chooseComputerMove, createInitialPosition, generateLegalMoves } = await import('../js/chess-engine.js');
+  const position = createInitialPosition();
+  const legal = generateLegalMoves(position).map(m => `${m.from}-${m.to}`);
+  for (const level of ['easy', 'normal', 'hard']) {
+    const move = chooseComputerMove(position, { ...LEVELS[level], timeBudget: 0 });
+    assert.ok(legal.includes(`${move.from}-${move.to}`), level);
+  }
+});

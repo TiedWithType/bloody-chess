@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ChessEngine } from './chess/ChessEngine.js';
+import { LEVELS } from './chess-engine.js';
 import { AudioManager } from './audio/AudioManager.js';
 import { SceneManager } from './scene/SceneManager.js';
 import { AnimationManager } from './animation/AnimationManager.js';
@@ -81,6 +82,16 @@ let state = null, history = [], objs = [], legalNow = [], selected = null;
 let busy = false, over = false, mode = 'ai', fullFights = true, gameId = 0, firstBlood = false;
 let combat = null; // { A, V } w trakcie pojedynku
 
+// ===== Ustawienia gry z komputerem: poziom i kolor gracza (zapamiętane) =====
+const SETTINGS_KEY = 'krwawe-szachy-settings';
+const settings = { level: 'normal', side: 'w' };
+try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}); } catch { /* brak pamięci */ }
+if (!LEVELS[settings.level]) settings.level = 'normal';
+if (settings.side !== 'b') settings.side = 'w';
+/** Kolor gracza w bieżącej partii z komputerem (ustawiany na starcie partii). */
+let humanSide = 'w';
+const isComputerTurn = () => mode === 'ai' && !!state && state.turn !== humanSide;
+
 const cameraController = new CameraController({
   THREE, camera, renderer, sound: S, squares,
   getPieces: () => objs.filter(Boolean).map(piece => piece.userData.hitbox),
@@ -160,6 +171,7 @@ function setStatus(text, check) {
   delete $('status').dataset.i18n;
   $('status').textContent = text;
   $('status').classList.toggle('chk', !!check);
+  $('status').classList.remove('thinking');
 }
 function updateGameStatus() {
   if (over) return;
@@ -167,10 +179,11 @@ function updateGameStatus() {
   clearMarkers(checkMarkers);
   if (check) addMarker(ringGeo, chkMat, chess.findKingSquare(state.b, state.turn === 'w'), .014, checkMarkers);
   setStatus(statusText(check), check);
+  $('status').classList.toggle('thinking', isComputerTurn());
   $('bNew').disabled = busy;
 }
 function statusText(check) {
-  if (mode === 'ai' && state.turn === 'b') return t('thinking');
+  if (isComputerTurn()) return t('thinking');
   return (check ? t('checkPrefix') : '') + t('turn', { side: t('side')[state.turn] });
 }
 /** Ustawia klucz etykiety przycisku (aria-label i title) — przetłumaczy się też po zmianie języka. */
@@ -201,6 +214,7 @@ function placePieces() {
 function startNewGame(newMode) {
   gameId++;
   mode = newMode || mode;
+  humanSide = mode === 'ai' ? settings.side : 'w';
   over = busy = false;
   selected = null;
   combat = null;
@@ -214,18 +228,20 @@ function startNewGame(newMode) {
   history = [chess.positionKey(state)];
   placePieces();
   legalNow = chess.calculateLegalMoves(state);
-  orbit.th = 0;
+  orbit.th = humanSide === 'b' ? Math.PI : 0;
   $('end').hidden = true;
   $('promo').hidden = true;
   $('menu').hidden = true;
   updateGameStatus();
   announcer.announce('title');
+  // Gracz czarnymi: komputer zaczyna.
+  scheduleComputerMove();
 }
 
 // ===== Wybór figur i promocja =====
 async function handleSquareClick(sq) {
   if (busy || over || !state) return;
-  if (mode === 'ai' && state.turn !== 'w') return;
+  if (isComputerTurn()) return;
   if (selected !== null) {
     const candidates = legalNow.filter(m => m.from === selected && m.to === sq);
     if (candidates.length) {
@@ -523,15 +539,22 @@ function rotateCameraToSide(theta) {
 
 // AI liczy w osobnym wątku, żeby animacje nie zamarzały na telefonie.
 const aiWorker = new Worker(new URL('./ai-worker.js', import.meta.url), { type: 'module' });
-aiWorker.onmessage = ({ data }) => {
+let thinkingUntil = 0;
+aiWorker.onmessage = async ({ data }) => {
   if (data.id !== gameId || !data.move || over) return;
+  // Komputer „myśli” co najmniej tyle, ile przewiduje poziom — gracz widzi namysł, a nie natychmiastowy ruch.
+  const left = thinkingUntil - performance.now();
+  if (left > 0) await realDelay(left);
+  if (data.id !== gameId || over) return;
   executeMove(data.move);
 };
 function scheduleComputerMove() {
-  if (mode !== 'ai' || state.turn !== 'b' || over) return;
+  if (!isComputerTurn() || over) return;
   busy = true;
   updateGameStatus();
-  aiWorker.postMessage({ id: gameId, position: state, depth: 4 });
+  const [min, max] = LEVELS[settings.level].think;
+  thinkingUntil = performance.now() + (min + Math.random() * (max - min)) * 1000;
+  aiWorker.postMessage({ id: gameId, position: state, level: settings.level });
 }
 function finishGame(title, text) {
   over = true;
@@ -593,7 +616,10 @@ onLanguageChange(lang => {
   $('bLangText').textContent = lang.toUpperCase();
   announcer.setLanguage(lang);
   if (!loadingLabel.hidden && !loadingLabel.dataset.i18n) showLoading();
-  if (state && !over && !$('status').dataset.i18n) setStatus(statusText(chess.isKingInCheck(state)), chess.isKingInCheck(state));
+  if (state && !over && !$('status').dataset.i18n) {
+    setStatus(statusText(chess.isKingInCheck(state)), chess.isKingInCheck(state));
+    $('status').classList.toggle('thinking', isComputerTurn());
+  }
 });
 applyToDocument();
 $('bLangText').textContent = getLanguage().toUpperCase();
@@ -652,6 +678,19 @@ async function chooseSkin(id) {
   }
 }
 document.querySelectorAll('[data-skin]').forEach(button => { button.onclick = () => chooseSkin(button.dataset.skin); });
+
+function markSettings() {
+  document.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === settings.level)));
+  document.querySelectorAll('[data-side]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.side === settings.side)));
+}
+function changeSetting(key, value) {
+  settings[key] = value;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* brak pamięci */ }
+  markSettings();
+}
+document.querySelectorAll('[data-level]').forEach(button => { button.onclick = () => changeSetting('level', button.dataset.level); });
+document.querySelectorAll('[data-side]').forEach(button => { button.onclick = () => changeSetting('side', button.dataset.side); });
+markSettings();
 chooseSkin(skinId);
 orbit.th = .5;
 

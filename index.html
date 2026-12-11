@@ -49,10 +49,25 @@
     <p data-i18n="intro">Każde bicie to pojedynek na śmierć. Zwycięzca kończy rywala egzekucją, a krew zostaje na planszy do końca partii.</p>
     <p class="loading" id="loading" aria-live="polite">Wczytywanie wojowników…</p>
     <div class="col">
-      <button class="pri" id="bAI" data-i18n="playAI" disabled>Graj z komputerem (białe)</button>
+      <button class="pri" id="bAI" data-i18n="playAI" disabled>Graj z komputerem</button>
       <button id="b2P" data-i18n="play2P" disabled>Dwóch graczy na jednym telefonie</button>
     </div>
     <div class="options">
+      <div class="option">
+        <span class="option-label" data-i18n="level">Poziom</span>
+        <div class="choice" role="group" data-i18n-label="level">
+          <button type="button" data-level="easy" data-i18n="levelEasy">Łatwy</button>
+          <button type="button" data-level="normal" data-i18n="levelNormal">Średni</button>
+          <button type="button" data-level="hard" data-i18n="levelHard">Trudny</button>
+        </div>
+      </div>
+      <div class="option">
+        <span class="option-label" data-i18n="sideLabel">Grasz</span>
+        <div class="choice" role="group" data-i18n-label="sideLabel">
+          <button type="button" data-side="w" data-i18n="sideWhite">Białymi</button>
+          <button type="button" data-side="b" data-i18n="sideBlack">Czarnymi</button>
+        </div>
+      </div>
       <div class="option">
         <span class="option-label" data-i18n="skin">Styl figur</span>
         <div class="choice" role="group" data-i18n-label="skin">

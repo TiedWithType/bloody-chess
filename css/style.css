@@ -112,3 +112,5 @@ body.combat-mode #commentary{bottom:max(56px,7vh)}
 .choice{display:flex;gap:6px;flex-wrap:wrap}
 .choice button{flex:1 1 0;min-width:0;min-height:40px;padding:6px 10px;font-size:14px}
 .choice button[aria-pressed="true"]{border-color:var(--red);color:#fff0e8;background:#2a0d12}
+#status.thinking::after{content:'';display:inline-block;width:1.5em;text-align:left;animation:thinking-dots 1.2s steps(1) infinite}
+@keyframes thinking-dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
