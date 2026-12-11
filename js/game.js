@@ -213,6 +213,7 @@ function startNewGame(newMode) {
   legalNow = chess.calculateLegalMoves(state);
   orbit.th = 0;
   $('end').hidden = true;
+  $('promo').hidden = true;
   $('menu').hidden = true;
   updateGameStatus();
   announcer.announce('title');
@@ -226,8 +227,8 @@ async function handleSquareClick(sq) {
     const candidates = legalNow.filter(m => m.from === selected && m.to === sq);
     if (candidates.length) {
       clearSelection();
-      const move = candidates.length > 1 ? await choosePromotion(candidates) : candidates[0];
-      if (move) executeMove(move);
+      // Przy awansie pion najpierw dochodzi (i walczy), a wybór figury pojawia się po ruchu.
+      executeMove(candidates[0], candidates.length > 1 ? candidates : null);
       return;
     }
   }
@@ -252,16 +253,19 @@ function clearSelection() {
   selected = null;
   clearMarkers(markers);
 }
-/** Pokazuje wybór figury przy promocji; zwraca wybrany ruch albo null po anulowaniu. */
+/** Wybór figury po wykonanym ruchu piona. Nie da się go anulować: ruch już się odbył. */
 function choosePromotion(candidates) {
   const overlay = $('promo');
   overlay.hidden = false;
+  overlay.querySelector('button[data-promo="q"]')?.focus();
   return new Promise(resolve => {
-    const finish = move => { overlay.hidden = true; overlay.onclick = null; resolve(move); };
     overlay.onclick = event => {
       const button = event.target.closest('button[data-promo]');
-      if (button) finish(candidates.find(m => m.promo === button.dataset.promo));
-      else if (event.target === overlay) finish(null);
+      const move = button && candidates.find(m => m.promo === button.dataset.promo);
+      if (!move) return;
+      overlay.hidden = true;
+      overlay.onclick = null;
+      resolve(move);
     };
   });
 }
@@ -523,7 +527,7 @@ async function travel(piece, toSq) {
   playClip(piece, 'Idle', { fade: .2 });
 }
 
-async function executeMove(m) {
+async function executeMove(m, promotionChoices = null) {
   busy = true;
   updateGameStatus();
   const id = gameId;
@@ -558,6 +562,10 @@ async function executeMove(m) {
     await travel(rook, rt);
     objs[rf] = null; objs[rt] = rook; rook.userData.sq = rt;
     moved.push(rook);
+  }
+  if (promotionChoices) {
+    m = await choosePromotion(promotionChoices);
+    if (id !== gameId) return;
   }
   state = chess.applyMove(state, m);
   history.push(chess.positionKey(state));
@@ -789,6 +797,6 @@ requestAnimationFrame(renderFrame);
 if (import.meta.env?.DEV) {
   window.__game = {
     get state() { return state; }, get busy() { return busy; }, get over() { return over; },
-    legal: () => legalNow, play: executeMove, scene, effects, quality, renderer,
+    legal: () => legalNow, play: executeMove, click: handleSquareClick, scene, effects, quality, renderer,
   };
 }
