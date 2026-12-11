@@ -120,7 +120,8 @@ export class Duel {
   private createArena(center: THREE.Vector3) {
     const group = new THREE.Group();
     group.position.set(center.x, 0, center.z);
-    const platformMaterial = new THREE.MeshStandardMaterial({ color: 0x100d14, roughness: .32, metalness: .72 });
+    // Podest z tego samego czarnego marmuru z krwistymi żyłkami co ciemne pola planszy.
+    const platformMaterial = this.deps.stage.stoneMaterial('board-dark', 2, { color: 0xffffff, metalness: .1, envMapIntensity: 1.2 });
     const trimMaterial = new THREE.MeshStandardMaterial({ color: 0x6f171d, roughness: .28, metalness: .82, emissive: 0x260006, emissiveIntensity: .8 });
     const darkRingMaterial = new THREE.MeshStandardMaterial({ color: 0x171a22, roughness: .28, metalness: .88, emissive: 0x08070b, emissiveIntensity: .18 });
     const platform = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.35, .24, 56), platformMaterial);

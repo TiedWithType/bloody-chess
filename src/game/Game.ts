@@ -52,7 +52,7 @@ export class Game {
     this.resize();
   });
   private readonly camera = new CameraController({
-    camera: this.stage.camera, renderer: this.stage.renderer, sound: this.sound, squares: this.stage.squares,
+    camera: this.stage.camera, renderer: this.stage.renderer, sound: this.sound, board: this.stage.board, squareAt: point => this.stage.squareAt(point),
     getPieces: () => this.pieces.filter(p => p !== null).map(p => p.userData.hitbox),
     onSquareSelected: square => this.handleSquareClick(square),
   });
@@ -118,7 +118,8 @@ export class Game {
     onLanguageChange(lang => {
       this.hud.applyLanguage();
       this.announcer.setLanguage(lang);
-      if (this.state && !this.over && this.mode) this.refreshStatus();
+      // Przed pierwszą partią w pasku stoi tytuł gry — zostaje.
+      if (this.gameId > 0 && !this.over) this.refreshStatus();
     });
     this.hud.applyLanguage();
     this.hud.markOptions(this.preferences);
@@ -444,6 +445,16 @@ export class Game {
   private resize() { this.stage.resize(innerWidth, innerHeight); }
 
   private frame(now: number) {
+    // Kolejna klatka jest zamówiona zawsze — błąd w jednej klatce nie może zatrzymać gry.
+    requestAnimationFrame(next => this.frame(next));
+    try { this.renderFrame(now); } catch (error) {
+      if (!this.frameError) console.error(error);
+      this.frameError = true;
+    }
+  }
+  private frameError = false;
+
+  private renderFrame(now: number) {
     const frameSeconds = (now - this.previousFrame) / 1000;
     const realDelta = Math.min(.05, frameSeconds);
     this.previousFrame = now;
@@ -466,10 +477,9 @@ export class Game {
     this.stage.updateTorches(now);
     const flash = this.stage.flash;
     if (flash.level > 0) flash.level = Math.max(0, flash.level - realDelta * 10);
-    this.stage.render(this.quality.bloom);
+    this.stage.render(this.quality.level);
     this.bubbles.update(!!this.duel.active);
     camera.position.copy(base);
-    requestAnimationFrame(next => this.frame(next));
   }
 
   /** Uchwyt do testów automatycznych (tylko `npm run dev`). */
@@ -480,6 +490,7 @@ export class Game {
       get busy() { return game.busy; },
       get over() { return game.over; },
       get quality() { return game.quality; },
+      get drawCalls() { return game.stage.renderer.info.render.calls; },
       legal: () => game.legal,
       play: (move: Move) => game.executeMove(move),
       click: (square: number) => game.handleSquareClick(square),

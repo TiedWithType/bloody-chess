@@ -6,7 +6,15 @@ import type { SoundEngine } from '../audio/SoundEngine.ts';
  * Zarządza krótkotrwałymi efektami świata: cząsteczkami, śladami na podłożu,
  * odłączonymi elementami modeli oraz ich prostą fizyką.
  */
-interface Drop { m: THREE.Mesh; v: THREE.Vector3; s: number; b: number; life?: number }
+/** Kropla krwi (b = 1) albo iskra (b = 0, z czasem życia). */
+interface Drop { p: THREE.Vector3; v: THREE.Vector3; s: number; b: number; life?: number }
+/** Plama na podłożu; grow 0–1 rośnie przy kałużach. */
+interface Decal { x: number; y: number; z: number; angle: number; sx: number; sy: number; grow: number; arena: boolean }
+
+const MAX_BLOOD = 560;
+const MAX_SPARKS = 240;
+const MAX_DECALS = 400;
+const scratch = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3() };
 interface Debris { o: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; tag: unknown; r: number; sink?: boolean }
 interface Emitter { o: THREE.Object3D; local: THREE.Vector3; dur: number; rate: number; spd: number; tag: unknown; acc: number }
 
@@ -36,7 +44,14 @@ export class EffectsManager {
   private readonly decalMaterial: THREE.MeshStandardMaterial;
   private readonly ringTexture: THREE.CanvasTexture;
   private drops: Drop[] = [];
-  private decals: THREE.Mesh[] = [];
+  private decals: Decal[] = [];
+  /** Wszystkie krople, iskry i plamy rysowane są instancjami — po jednym wywołaniu rysowania na rodzaj. */
+  private readonly bloodMesh: THREE.InstancedMesh;
+  private readonly sparkMesh: THREE.InstancedMesh;
+  /** plamy na planszy (chowane w czasie pojedynku razem z planszą) i na podeście areny */
+  private readonly boardDecals: THREE.InstancedMesh;
+  private readonly arenaDecals: THREE.InstancedMesh;
+  private decalsDirty = false;
   private debris: Debris[] = [];
   private emitters: Emitter[] = [];
   private decalSequence = 0;
@@ -54,70 +69,70 @@ export class EffectsManager {
       polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
 
+    const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.userData.keepInCombat = true;
+      scene.add(mesh);
+      return mesh;
+    };
+    this.bloodMesh = instanced(this.dropGeometry, this.particleMaterial, MAX_BLOOD);
+    this.bloodMesh.castShadow = true;
+    this.sparkMesh = instanced(this.dropGeometry, this.sparkMaterial, MAX_SPARKS);
+    this.boardDecals = instanced(this.decalGeometry, this.decalMaterial, MAX_DECALS);
+    this.boardDecals.userData.keepInCombat = false;
+    this.arenaDecals = instanced(this.decalGeometry, this.decalMaterial, MAX_DECALS);
+    this.boardDecals.receiveShadow = this.arenaDecals.receiveShadow = true;
+
     this.glowTexture = EffectsManager.createRadialTexture(false);
     this.ringTexture = EffectsManager.createRadialTexture(true);
   }
 
-  /** Dodaje porcję cząsteczek poruszających się w zadanym kierunku. */
+  /** Dodaje porcję kropli krwi lecących w zadanym kierunku. */
   emitBloodParticles(position: THREE.Vector3, direction: THREE.Vector3, count: number, speed: number, spread = .6, size = 1) {
-    for (let index = 0; index < count && this.drops.length < 520; index++) {
-      const mesh = new THREE.Mesh(this.dropGeometry, this.particleMaterial);
-      const scale = (0.018 + this.randomBetween(0.035)) * size;
-      mesh.scale.setScalar(scale);
-      mesh.position.copy(position);
-      this.scene.add(mesh);
+    let blood = this.drops.reduce((n, d) => n + d.b, 0);
+    for (let index = 0; index < count && blood < MAX_BLOOD; index++, blood++) {
       const velocity = new THREE.Vector3(
         direction.x + this.randomBetween(-spread, spread),
         direction.y + this.randomBetween(-spread, spread),
         direction.z + this.randomBetween(-spread, spread),
-      ).normalize().multiplyScalar(speed * this.randomBetween(0.35, 1.2));
-      this.drops.push({ m: mesh, v: velocity, s: scale, b: 1 });
+      ).normalize().multiplyScalar(speed * this.randomBetween(.35, 1.2));
+      this.drops.push({ p: position.clone(), v: velocity, s: (.018 + this.randomBetween(.035)) * size, b: 1 });
     }
   }
 
-  /** Dodaje świetlne drobiny używane przy kontakcie modeli. */
+  /** Iskry przy kontakcie broni. */
   emitImpactSparks(position: THREE.Vector3, count: number) {
     // Limit chroni płynność na telefonach podczas kilku trafień w krótkiej sekwencji.
-    const available = Math.max(0, 620 - this.drops.length);
+    const available = MAX_SPARKS - this.drops.filter(d => !d.b).length;
     for (let index = 0; index < Math.min(count, available); index++) {
-      const mesh = new THREE.Mesh(this.dropGeometry, this.sparkMaterial);
-      mesh.scale.setScalar(0.018);
-      mesh.position.copy(position);
-      this.scene.add(mesh);
       this.drops.push({
-        m: mesh,
-        v: new THREE.Vector3(this.randomBetween(-1, 1), this.randomBetween(-0.2, 1.3), this.randomBetween(-1, 1)).multiplyScalar(this.randomBetween(2, 5)),
-        s: 0.018,
+        p: position.clone(),
+        v: new THREE.Vector3(this.randomBetween(-1, 1), this.randomBetween(-.2, 1.3), this.randomBetween(-1, 1)).multiplyScalar(this.randomBetween(2, 5)),
+        s: .018,
         b: 0,
-        life: this.randomBetween(0.2, 0.45),
+        life: this.randomBetween(.2, .45),
       });
     }
   }
 
-  /** Tworzy płaski ślad na podłożu i opcjonalnie animuje jego powiększanie. */
+  /** Płaski ślad na podłożu, opcjonalnie powiększający się (kałuża). */
   createGroundDecal(x: number, y: number, z: number, radius: number, growDuration?: number) {
-    const mesh = new THREE.Mesh(this.decalGeometry, this.decalMaterial);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.rotation.z = this.randomBetween(6.3);
-    mesh.position.set(x, y + 0.002 + (this.decalSequence++ % 12) * 0.0004, z);
-    mesh.receiveShadow = true;
-    mesh.userData.arena = this.arenaActive;
-    const aspect = this.randomBetween(0.6, 1.4);
-    mesh.scale.set(radius, radius * aspect, 1);
-    this.scene.add(mesh);
-    this.decals.push(mesh);
-
+    const aspect = this.randomBetween(.6, 1.4);
+    const decal: Decal = {
+      x, y: y + .002 + (this.decalSequence++ % 12) * .0004, z,
+      angle: this.randomBetween(6.3), sx: radius, sy: radius * aspect, grow: growDuration ? .2 : 1, arena: this.arenaActive,
+    };
+    this.decals.push(decal);
+    if (this.decals.length > MAX_DECALS) this.decals.shift();
+    this.decalsDirty = true;
     if (growDuration) {
-      mesh.scale.set(radius * 0.2, radius * 0.2 * aspect, 1);
       this.animation.tween(growDuration, progress => {
-        const scale = 0.2 + 0.8 * progress;
-        mesh.scale.set(radius * scale, radius * aspect * scale, 1);
+        decal.grow = .2 + .8 * progress;
+        this.decalsDirty = true;
       }, this.animation.easing.out);
-    }
-
-    if (this.decals.length > 380) {
-      const oldest = this.decals.shift()!;
-      this.scene.remove(oldest);
     }
   }
 
@@ -159,11 +174,10 @@ export class EffectsManager {
 
   /** Po pojedynku usuwa plamy, które powstały na podeście poza obszarem planszy. */
   removeOffBoardArenaDecals() {
-    this.decals = this.decals.filter(decal => {
-      const off = decal.userData.arena && (Math.abs(decal.position.x) > 4.5 || Math.abs(decal.position.z) > 4.5);
-      if (off) this.scene.remove(decal);
-      return !off;
-    });
+    this.decals = this.decals.filter(decal => !(decal.arena && (Math.abs(decal.x) > 4.5 || Math.abs(decal.z) > 4.5)));
+    // Krew z areny, która spadła na pola planszy, zostaje na planszy do końca partii.
+    this.decals.forEach(decal => { decal.arena = false; });
+    this.decalsDirty = true;
   }
 
   createGroundPool(position: THREE.Vector3, radius: number, growDuration = 2) {
@@ -191,8 +205,7 @@ export class EffectsManager {
   /** Czyści wszystkie efekty przed nową partią. */
   clearAll() {
     for (const piece of this.debris) this.disposeObject(piece.o);
-    for (const drop of this.drops) this.scene.remove(drop.m);
-    for (const decal of this.decals) this.scene.remove(decal);
+    this.decalsDirty = true;
     this.debris.length = this.drops.length = this.decals.length = this.emitters.length = 0;
     this.shakeAmount = 0;
   }
@@ -201,26 +214,36 @@ export class EffectsManager {
 
   /** Aktualizuje ruch cząsteczek, odłączonych modeli i aktywnych emiterów. */
   updateWorldPhysics(deltaTime: number, elapsedTime: number) {
+    let blood = 0, sparks = 0;
     for (let index = this.drops.length - 1; index >= 0; index--) {
       const particle = this.drops[index];
       particle.v.y -= 9.8 * deltaTime;
-      particle.m.position.addScaledVector(particle.v, deltaTime);
+      particle.p.addScaledVector(particle.v, deltaTime);
       if (particle.b) {
-        const floor = this.floorHeightAt(particle.m.position.x, particle.m.position.z);
-        if (particle.m.position.y <= floor) {
-          this.createGroundDecal(particle.m.position.x, floor, particle.m.position.z, particle.s * this.randomBetween(1.6, 4.5));
-          this.scene.remove(particle.m);
+        const floor = this.floorHeightAt(particle.p.x, particle.p.z);
+        if (particle.p.y <= floor) {
+          this.createGroundDecal(particle.p.x, floor, particle.p.z, particle.s * this.randomBetween(1.6, 4.5));
           this.drops.splice(index, 1);
+          continue;
         }
+        // Kropla wydłuża się w locie (rozmycie ruchu bez kosztu).
+        const stretch = 1 + Math.min(2.5, particle.v.length() * .12);
+        scratch.q.setFromUnitVectors(this.up, scratch.s.copy(particle.v).normalize());
+        this.bloodMesh.setMatrixAt(blood++, scratch.m.compose(particle.p, scratch.q, scratch.s.set(particle.s, particle.s * stretch, particle.s)));
       } else {
         particle.life = (particle.life ?? 0) - deltaTime;
-        particle.m.scale.setScalar(Math.max(.001, particle.s * particle.life * 3));
         if (particle.life <= 0) {
-          this.scene.remove(particle.m);
           this.drops.splice(index, 1);
+          continue;
         }
+        const size = Math.max(.001, particle.s * particle.life * 3);
+        this.sparkMesh.setMatrixAt(sparks++, scratch.m.compose(particle.p, scratch.q.identity(), scratch.s.setScalar(size)));
       }
     }
+    this.bloodMesh.count = blood;
+    this.sparkMesh.count = sparks;
+    this.bloodMesh.instanceMatrix.needsUpdate = this.sparkMesh.instanceMatrix.needsUpdate = true;
+    if (this.decalsDirty) this.writeDecals();
 
     for (const piece of this.debris) {
       if (piece.sink) continue;
@@ -259,6 +282,21 @@ export class EffectsManager {
         this.emitBloodParticles(position, direction, 1, emitter.spd * pulse, 0.22);
       }
     }
+  }
+
+  private writeDecals() {
+    this.decalsDirty = false;
+    const scale = new THREE.Vector3();
+    let board = 0, arena = 0;
+    for (const d of this.decals) {
+      scratch.q.setFromEuler(scratch.e.set(-Math.PI / 2, 0, d.angle));
+      scratch.m.compose(scratch.s.set(d.x, d.y, d.z), scratch.q, scale.set(d.sx * d.grow, d.sy * d.grow, 1));
+      if (d.arena) this.arenaDecals.setMatrixAt(arena++, scratch.m);
+      else this.boardDecals.setMatrixAt(board++, scratch.m);
+    }
+    this.boardDecals.count = board;
+    this.arenaDecals.count = arena;
+    this.boardDecals.instanceMatrix.needsUpdate = this.arenaDecals.instanceMatrix.needsUpdate = true;
   }
 
   /** Wygasza emitery i usuwa elementy należące do zakończonego starcia. */

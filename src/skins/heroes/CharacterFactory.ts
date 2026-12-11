@@ -31,9 +31,16 @@ export const FIGHT_STYLE: Record<Character, FightStyle> = { Warrior: 'melee', Cl
 const WEAPON_MESH = /Sword|Staff|Dagger|Bow/;
 /** Wysokość korony nad punktem obrotu kości głowy (w jednostkach planszy). */
 const CROWN_OFFSET: Partial<Record<Character, number>> = { Warrior: .27, Cleric: .24 };
+/** Mapy PBR materiałów (tools/characters/pbr_maps.py): kolor w pełnej rozdzielczości, normalne i ORM. */
+const TEXTURE_URL = (material: string, kind: 'color' | 'normal' | 'orm') =>
+  `${import.meta.env?.BASE_URL ?? '/'}skins/heroes/textures/${material}.${kind}.jpg`;
 const MODEL_URL = (name: string) => `${import.meta.env?.BASE_URL ?? '/'}skins/heroes/${name}.glb`;
 
-interface Template { scene: THREE.Object3D; clips: THREE.AnimationClip[]; height: number; minY: number }
+interface Template {
+  scene: THREE.Object3D; clips: THREE.AnimationClip[]; height: number; minY: number;
+  /** prędkość ciała przy tempie 1 klipu Walk/Run (jednostki modelu na sekundę) — z ruchu stopy */
+  gait: Record<'Walk' | 'Run', number>;
+}
 type StandardMaterial = THREE.MeshStandardMaterial;
 
 /** Dane postaci w piece.userData (oprócz pól wspólnych dla wszystkich skórek). */
@@ -45,6 +52,14 @@ export interface HeroData {
   /** kości odciętych części — trzymane w skali ~0 po każdej klatce animacji */
   collapsed: THREE.Bone[];
   attackClips: [string, string];
+  /** prędkość chodu/biegu tej figury przy tempie 1 (jednostki planszy na sekundę) */
+  gait: Record<'Walk' | 'Run', number>;
+  /** indywidualne tempo animacji (0,92–1,08): figury nie oddychają i nie chodzą w idealnym unisono */
+  tempo: number;
+  /** sprężyste odchylenie tułowia po trafieniu (rad, rad/s) */
+  flinch: { angle: number; velocity: number };
+  /** cel spojrzenia (np. przeciwnik w pojedynku); null = głowa podąża za animacją */
+  lookTarget: THREE.Object3D | null;
 }
 export type HeroPiece = Piece & { userData: Piece['userData'] & HeroData };
 
@@ -83,11 +98,51 @@ export class CharacterFactory {
       const gltf = await loader.loadAsync(MODEL_URL(name));
       // Geometrie są współdzielone przez wszystkie klony — nie wolno ich zwalniać razem z figurą.
       gltf.scene.traverse((o: any) => { if (o.geometry) o.geometry.userData.shared = true; });
+      await this.upgradeMaterials(gltf.scene);
       const box = new THREE.Box3().setFromObject(gltf.scene);
       const size = box.getSize(new THREE.Vector3());
-      this.templates[name] = { scene: gltf.scene, clips: gltf.animations, height: size.y, minY: box.min.y };
+      this.templates[name] = { scene: gltf.scene, clips: gltf.animations, height: size.y, minY: box.min.y, gait: measureGait(gltf.scene, gltf.animations) };
       onProgress(++done / names.length);
     }));
+  }
+
+  private readonly textureLoader = new THREE.TextureLoader();
+  private readonly pbrCache = new Map<string, Promise<{ color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture } | null>>();
+
+  /**
+   * Podmienia płaskie materiały z GLB na PBR: kolor 1024 px, mapa normalnych (wypukłości pociągnięć pędzla
+   * i krawędzi), szorstkość i metal (zbroje i ostrza odbijają otoczenie). Brak plików = zostaje wersja z GLB.
+   */
+  private async upgradeMaterials(scene: THREE.Object3D) {
+    const materials = new Set<StandardMaterial>();
+    scene.traverse((o: any) => { if (o.isMesh) materials.add(o.material); });
+    await Promise.all([...materials].map(async material => {
+      const maps = await this.loadPbr(material.name);
+      if (!maps) return;
+      material.map = maps.color;
+      material.normalMap = maps.normal;
+      // Bez atrybutu stycznych three liczy je z pochodnych; przy teksturach glTF (flipY = false) oś Y jest odwrócona.
+      material.normalScale.set(.8, -.8);
+      material.roughnessMap = material.metalnessMap = maps.orm;
+      material.roughness = material.metalness = 1;
+      material.envMapIntensity = 1.4;
+      material.needsUpdate = true;
+    }));
+  }
+
+  private loadPbr(name: string) {
+    if (!this.pbrCache.has(name)) {
+      const load = (kind: 'color' | 'normal' | 'orm') => this.textureLoader.loadAsync(TEXTURE_URL(name, kind)).then(texture => {
+        texture.flipY = false;
+        texture.colorSpace = kind === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        texture.anisotropy = 4;
+        return texture;
+      });
+      this.pbrCache.set(name, Promise.all([load('color'), load('normal'), load('orm')])
+        .then(([color, normal, orm]) => ({ color, normal, orm }))
+        .catch(() => null));
+    }
+    return this.pbrCache.get(name)!;
   }
 
   /** Materiał postaci dla strony: białe zostają jasne, czarne są przyciemnione i chłodniejsze. */
@@ -98,10 +153,15 @@ export class CharacterFactory {
       if (white) {
         material.color.set(0xfff4e6);
       } else {
+        // Czarni: ciemniejsi i chłodniejsi, z mniejszą szorstkością (jak oksydowana stal i czarna skóra).
         material.color.set(0x5c5664);
         material.emissive = new THREE.Color(0x12030a);
-        material.roughness = .6;
-        material.metalness = .25;
+        if (material.roughnessMap) {
+          material.roughness = .8;
+        } else {
+          material.roughness = .6;
+          material.metalness = .25;
+        }
       }
       this.sideMaterials.set(key, material);
     }
@@ -180,7 +240,9 @@ export class CharacterFactory {
     const mixer = new THREE.AnimationMixer(model);
     const actions: Record<string, THREE.AnimationAction> = {};
     for (const clip of template.clips) actions[clip.name] = mixer.clipAction(clip);
+    const tempo = .92 + Math.random() * .16;
     const idle = actions.Idle;
+    idle.timeScale = tempo;
     idle.play();
     idle.time = Math.random() * idle.getClip().duration;
 
@@ -190,6 +252,8 @@ export class CharacterFactory {
       pedestalHeight: PEDESTAL_HEIGHT,
       current: idle, height: HEIGHT[t] + PEDESTAL_HEIGHT, scale, collapsed: [],
       attackClips: ATTACK_CLIPS[character], style: FIGHT_STYLE[character],
+      gait: { Walk: template.gait.Walk * scale, Run: template.gait.Run * scale },
+      tempo, flinch: { angle: 0, velocity: 0 }, lookTarget: null,
     };
     root.userData = data;
     return root as unknown as HeroPiece;
@@ -219,12 +283,42 @@ export class CharacterFactory {
 }
 
 /** Płynne przejście do klipu; zwraca akcję. once: zagraj raz i zatrzymaj na ostatniej klatce. */
+/**
+ * Prędkość ciała w klipach chodu i biegu (klipy są „w miejscu”): stopa w fazie podporu cofa się
+ * z prędkością ciała, więc zakres jej ruchu w przód–tył to długość kroku, a cykl ma dwa kroki.
+ * Dzięki temu tempo klipu można dopasować do rzeczywistej prędkości — stopy nie ślizgają się.
+ */
+function measureGait(scene: THREE.Object3D, clips: THREE.AnimationClip[]): Record<'Walk' | 'Run', number> {
+  const clone = SkeletonUtils.clone(scene);
+  const mixer = new THREE.AnimationMixer(clone);
+  const foot = clone.getObjectByName('FootL');
+  const speed = (name: 'Walk' | 'Run', fallback: number) => {
+    const clip = clips.find(c => c.name === name);
+    if (!clip || !foot) return fallback;
+    const action = mixer.clipAction(clip).play();
+    let min = Infinity, max = -Infinity;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < 48; i++) {
+      mixer.setTime(clip.duration * i / 48);
+      clone.updateMatrixWorld(true);
+      foot.getWorldPosition(p);
+      min = Math.min(min, p.z);
+      max = Math.max(max, p.z);
+    }
+    action.stop();
+    return (max - min) * 2 / clip.duration || fallback;
+  };
+  return { Walk: speed('Walk', 1.2), Run: speed('Run', 3.5) };
+}
+
 export function playClip(piece: HeroPiece, name: string, { fade = .15, once = false, timeScale = 1 } = {}) {
   const u = piece.userData;
   const next = u.actions[name];
   if (!next) return null;
   next.reset();
-  next.timeScale = timeScale;
+  // Zapętlone klipy (oddech, postawa) startują w losowej fazie i we własnym tempie figury.
+  if (!once) next.time = Math.random() * next.getClip().duration;
+  next.timeScale = timeScale * (once ? 1 : u.tempo);
   next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
   next.clampWhenFinished = once;
   next.enabled = true;

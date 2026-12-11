@@ -9,7 +9,9 @@ export interface CameraDeps {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   sound: SoundEngine;
-  squares: THREE.Object3D[];
+  /** plansza i przeliczenie punktu trafienia na pole */
+  board: THREE.Object3D;
+  squareAt: (point: THREE.Vector3) => number | null;
   /** obiekty, w które celuje dotyk (hitboxy figur) */
   getPieces: () => THREE.Object3D[];
   onSquareSelected: (square: number) => void;
@@ -24,7 +26,8 @@ export class CameraController {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly sound: SoundEngine;
-  private readonly squares: THREE.Object3D[];
+  private readonly board: THREE.Object3D;
+  private readonly squareAt: (point: THREE.Vector3) => number | null;
   private readonly getPieces: () => THREE.Object3D[];
   private readonly onSquareSelected: (square: number) => void;
   private readonly pointerPositions = new Map<number, { x: number; y: number }>();
@@ -32,11 +35,12 @@ export class CameraController {
   private pinch: { distance: number; zoom: number } | null = null;
   private readonly raycaster = new THREE.Raycaster();
 
-  constructor({ camera, renderer, sound, squares, getPieces, onSquareSelected }: CameraDeps) {
+  constructor({ camera, renderer, sound, board, squareAt, getPieces, onSquareSelected }: CameraDeps) {
     this.camera = camera;
     this.renderer = renderer;
     this.sound = sound;
-    this.squares = squares;
+    this.board = board;
+    this.squareAt = squareAt;
     this.getPieces = getPieces;
     this.onSquareSelected = onSquareSelected;
 
@@ -168,8 +172,9 @@ export class CameraController {
         return;
       }
     }
-    hit = this.raycaster.intersectObjects(this.squares, false)[0];
-    if (hit) this.onSquareSelected(hit.object.userData.sq);
+    hit = this.raycaster.intersectObject(this.board, true)[0];
+    const square = hit ? this.squareAt(hit.point) : null;
+    if (square !== null) this.onSquareSelected(square);
   }
 
   /** Płynnie przesuwa kamerę do celu; zwraca pozycję bazową przed potrząsaniem. */

@@ -40,11 +40,14 @@ src/
   ui/                           Hud (DOM), dymki, i18n (PL/EN)
 public/
   skins/heroes/*.glb            modele postaci
+  skins/heroes/textures/        mapy PBR postaci (kolor 1024, normalne, szorstkość/metal)
+  textures/                     marmur planszy i płyty posadzki (kolor, normalne, szorstkość)
   audio/voice/<język>/<rodzaj>/<n>.mp3   nagrania lektora
 voice/<język>/<rodzaj>/<n>.txt  teksty kwestii — patrz voice/README.md
 tools/
   voice/gen.py, voice/gemini.mjs   generowanie nagrań (Piper offline / Gemini TTS)
-  characters/                      konwersja postaci FBX → GLB
+  characters/                      konwersja postaci FBX → GLB, mapy PBR (pbr_maps.py)
+  textures/generate.py             proceduralne tekstury kamienia (numpy, powtarzalne)
   preview.html, gore-preview.html  podgląd modeli i cięć (npm run dev)
 tests/
 ```
@@ -64,6 +67,17 @@ Nowa skórka:
 Bohaterowie: król — wojownik (miecz), hetman — kleryczka, wieża — łuczniczka, goniec — czarodziej,
 skoczek — mnich, pion — łotrzyk. Łuczniczka i czarodziej atakują z dystansu i z zaskoczenia (bez wymiany ciosów,
 nagła śmierć), a jako obrońcy kontrują strzałą albo pociskiem magii.
+
+## Grafika
+
+- Materiały PBR: postacie mają mapy normalnych, szorstkości i metalu wyliczone z malowanych tekstur
+  (zbroje i ostrza odbijają otoczenie), plansza to marmur z fazowanymi płytami, posadzka z kamiennych płyt.
+- Miękkie cienie (VSM), okluzja otoczenia (GTAO, połowa rozdzielczości), poświata, wygładzanie krawędzi (MSAA).
+- Jakość dobiera się sama: gdy telefon nie trzyma ~38 kl./s, najpierw wyłącza okluzję, potem poświatę
+  i obniża rozdzielczość (`QualityMonitor`).
+- Ruch bohaterów: tempo klipów chodu i biegu dopasowane do prędkości (stopy się nie ślizgają), rozpędzanie
+  i hamowanie, wypady przy ciosach, sprężyste odgięcie tułowia po trafieniu, głowa śledzi przeciwnika,
+  każda figura oddycha we własnym tempie.
 
 ## Przeciwnik komputerowy
 
