@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Krwawe szachy</title>
+<meta name="claude:search" content="Krwawe szachy: brutalna gra 3D, w której figury-wojownicy walczą przy każdym biciu i kończą pojedynek krwawą egzekucją. Grasz dotykiem z komputerem albo z drugą osobą na jednym telefonie; lektor areny wykrzykuje ciosy, a opcjonalny komentator AI i dymki figur komentują walki. Mroczny loch z pochodniami, rozpryski krwi i dźwięki bitwy. Przypomina czarodziejskie szachy połączone z bijatyką.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;900&family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:wght@500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,600,0,0&icon_names=fast_forward,slow_motion_video,smart_toy,sports_esports,volume_off,volume_up&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+
+<div id="hud">
+  <div id="status">Krwawe szachy</div>
+  <div id="btns">
+    <button id="bNew" class="icon-button" type="button" aria-label="Nowa gra" title="Nowa gra">
+      <span class="material-symbols-rounded" aria-hidden="true">sports_esports</span>
+    </button>
+    <button id="bAnim" class="icon-button" type="button" aria-label="Walki: pełne" aria-pressed="true" title="Walki: pełne">
+      <span id="bAnimIcon" class="material-symbols-rounded" aria-hidden="true">slow_motion_video</span>
+    </button>
+    <button id="bCom" class="icon-button" type="button" aria-label="Komentator AI: wyłączony" aria-pressed="false" title="Komentator AI" hidden>
+      <span class="material-symbols-rounded" aria-hidden="true">smart_toy</span>
+    </button>
+    <button id="bSnd" class="icon-button" type="button" aria-label="Dźwięk: włączony" aria-pressed="true" title="Dźwięk: włączony">
+      <span id="bSndIcon" class="material-symbols-rounded" aria-hidden="true">volume_up</span>
+    </button>
+  </div>
+</div>
+<div id="vig"></div>
+<div id="bubbles" aria-live="polite"></div>
+<div id="commentary" aria-live="polite"><small>Komentator AI</small><span id="commentaryText"></span></div>
+<div id="combat-title" aria-live="polite">
+  <div class="combat-kicker">POJEDYNEK NA ŚMIERĆ I ŻYCIE</div>
+  <div class="combat-versus"><span id="combat-left">BIAŁY RYCERZ</span><b>VS</b><span id="combat-right">CZARNY HETMAN</span></div>
+  <div class="combat-subtitle">ARENA KRWI · DOTKNIJ, BY PRZEWINĄĆ</div>
+</div>
+<div id="fx"><b id="fxT">EGZEKUCJA</b><i id="fxS"></i></div>
+
+<div class="ov" id="menu">
+  <div class="card">
+    <h1>Krwawe szachy</h1>
+    <span class="age">18+ · brutalna przemoc fantasy</span>
+    <p>Każde bicie to pojedynek na śmierć. Zwycięzca kończy rywala egzekucją, a krew zostaje na planszy do końca partii.</p>
+    <div class="col">
+      <button class="pri" id="bAI">Graj z komputerem (białe)</button>
+      <button id="b2P">Dwóch graczy na jednym telefonie</button>
+    </div>
+    <p class="tip">Dotknij figurę, potem pole. Przeciągnij palcem, żeby obrócić kamerę, uszczypnij, żeby przybliżyć. Podczas walki dotknij ekranu, żeby ją przewinąć.</p>
+  </div>
+</div>
+<div class="ov" id="promo" hidden>
+  <div class="card">
+    <h2>Awans piona</h2>
+    <p>Wybierz, kim pion wróci na pole bitwy.</p>
+    <div class="promo-grid">
+      <button type="button" data-promo="q">Hetman</button>
+      <button type="button" data-promo="r">Wieża</button>
+      <button type="button" data-promo="b">Goniec</button>
+      <button type="button" data-promo="n">Skoczek</button>
+    </div>
+  </div>
+</div>
+<div class="ov" id="end" hidden>
+  <div class="card">
+    <h1 id="endT">Szach mat</h1>
+    <p id="endS"></p>
+    <div class="col"><button class="pri" id="bAgain">Jeszcze raz</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module" src="./js/game.js"></script>
+</body>
+</html>
