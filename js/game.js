@@ -382,12 +382,13 @@ async function resolveCaptureCombat(A, V) {
   showCombatTitle(A, V);
   announcer.announce(firstBlood ? 'fight' : 'firstBlood');
   firstBlood = true;
-  cameraController.setCinematicShot(midpoint.clone().addScaledVector(dir, -.55), V.position.clone(), false, { width: 1.55, height: 1.25 });
-  await skin.enterArena(A, V, duel);
+  skin.arrange(A, V, duel);
   const bounds = skin.cameraBounds(A, V);
+  cameraController.setCinematicShot(A.position, V.position, false, bounds);
+  await skin.enterArena(A, V, duel);
 
   if (fullFights) {
-    const techniques = skin.pickTechniques();
+    const techniques = skin.pickTechniques(A, V);
     for (let i = 0; i < techniques.length; i++) {
       cameraController.setCinematicShot(A.position, V.position, i % 2 === 1, bounds);
       await skin.playTechnique(techniques[i], A, V);

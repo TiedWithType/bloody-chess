@@ -19,9 +19,11 @@ const PEDESTAL_HEIGHT = .1;
 const PEDESTAL = [[0, 0], [.34, 0], [.35, .025], [.31, .05], [.28, .075], [.3, .09], [.26, .1], [0, .1]];
 /** Klipy ciosu każdej postaci: [główny, alternatywny]. */
 export const ATTACK_CLIPS = {
-  Warrior: ['Sword_Attack', 'Sword_AttackFast'], Cleric: ['Staff_Attack', 'Punch'], Ranger: ['Punch', 'Punch'],
-  Wizard: ['Staff_Attack', 'Punch'], Monk: ['Attack', 'Attack2'], Rogue: ['Dagger_Attack', 'Dagger_Attack2'],
+  Warrior: ['Sword_Attack', 'Sword_AttackFast'], Cleric: ['Staff_Attack', 'Punch'], Ranger: ['Bow_Attack_Shoot', 'Bow_Attack_Shoot'],
+  Wizard: ['Spell1', 'Spell2'], Monk: ['Attack', 'Attack2'], Rogue: ['Dagger_Attack', 'Dagger_Attack2'],
 };
+/** Sposób walki: wręcz albo na dystans (strzała, pocisk magii). Strzelcy atakują z zaskoczenia. */
+export const FIGHT_STYLE = { Warrior: 'melee', Cleric: 'melee', Ranger: 'bow', Wizard: 'spell', Monk: 'melee', Rogue: 'melee' };
 const WEAPON_MESH = /Sword|Staff|Dagger|Bow/;
 /** Wysokość korony nad punktem obrotu kości głowy (w jednostkach planszy). */
 const CROWN_OFFSET = { Warrior: .27, Cleric: .24 };
@@ -160,7 +162,7 @@ export class CharacterFactory {
       p, t, w, character, rig, model, pedestal, mixer, actions, bones, weapon, meshes, tip, wpn: tip.parent, hitbox,
       pedestalHeight: PEDESTAL_HEIGHT,
       current: idle, height: HEIGHT[t] + PEDESTAL_HEIGHT, scale, collapsed: [],
-      attackClips: ATTACK_CLIPS[character],
+      attackClips: ATTACK_CLIPS[character], style: FIGHT_STYLE[character],
     };
     return root;
   }

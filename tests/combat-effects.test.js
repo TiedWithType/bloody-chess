@@ -18,7 +18,7 @@ test('każde starcie losuje dwie albo trzy różne techniki skórki', () => {
 
 test('kolejna kombinacja nie powtarza identycznej sekwencji', () => {
   const skin = new TestSkin({});
-  const first = skin.pickTechniques(() => 0.2).join('|');
-  const second = skin.pickTechniques(() => 0.2).join('|');
+  const first = skin.pickTechniques(null, null, () => 0.2).join('|');
+  const second = skin.pickTechniques(null, null, () => 0.2).join('|');
   assert.notEqual(second, first);
 });

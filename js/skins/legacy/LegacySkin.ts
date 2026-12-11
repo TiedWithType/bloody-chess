@@ -67,9 +67,12 @@ export class LegacySkin extends Skin {
     await this.ctx.moveObject(piece, to, .22 + dist * .17, jump);
   }
 
-  async enterArena(A: Piece, V: Piece, { midpoint, dir }: Duel) {
+  arrange(A: Piece, V: Piece, { midpoint, dir }: Duel) {
     A.position.copy(midpoint).addScaledVector(dir, -.62).setY(0);
     V.position.copy(midpoint).addScaledVector(dir, .62).setY(0);
+  }
+
+  async enterArena(A: Piece, V: Piece) {
     await Promise.all([
       this.ctx.faceTowards(A, V.position, .2), this.ctx.faceTowards(V, A.position, .2),
       this.drawWeapon(A, true), this.drawWeapon(V, true),
@@ -85,7 +88,7 @@ export class LegacySkin extends Skin {
   }
 
   /** Najpierw dwa zablokowane ciosy (atak i odpowiedź), potem losowe techniki. */
-  pickTechniques(random = Math.random) { return ['opening', ...super.pickTechniques(random)]; }
+  pickTechniques(A?: Piece, V?: Piece, random = Math.random) { return ['opening', ...super.pickTechniques(A, V, random)]; }
 
   async playTechnique(name: string, A: Piece, V: Piece) {
     if (name === 'opening') {

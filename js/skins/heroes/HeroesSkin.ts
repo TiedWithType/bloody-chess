@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Skin, type Duel, type Piece, type PieceType, type SkinContext } from '../Skin.ts';
 import { CharacterFactory, playClip } from './CharacterFactory.js';
 import { Dismemberment, keepCollapsed } from './Dismemberment.js';
-import { HeroFinishers } from './finishers.js';
+import { HeroFinishers, createArrow } from './finishers.js';
 
 type Finisher = (A: Piece, V: Piece, dir: THREE.Vector3, side: THREE.Vector3) => Promise<void>;
 
@@ -22,6 +22,9 @@ export class HeroesSkin extends Skin {
   private readonly characters: CharacterFactory;
   private readonly dismember: Dismemberment;
   private readonly fx: HeroFinishers;
+  private readonly materials: Record<string, THREE.Material>;
+  /** łuczniczka i czarodziej strzelają z dystansu i atakują z zaskoczenia */
+  private ranged(piece: Piece) { return piece.userData.style !== 'melee'; }
 
   constructor(ctx: SkinContext, materials: Record<string, THREE.Material>) {
     super(ctx);
@@ -29,8 +32,9 @@ export class HeroesSkin extends Skin {
     this.dismember = new Dismemberment({ scene: ctx.scene, goreMaterial: materials.gore });
     this.fx = new HeroFinishers({
       effects: ctx.effects, dismember: this.dismember, sound: ctx.sound, flash: ctx.flash, shake: ctx.shake,
-      tween: ctx.tween, wait: ctx.wait, ease: ctx.ease, scene: ctx.scene, materials,
+      tween: ctx.tween, wait: ctx.wait, ease: ctx.ease, scene: ctx.scene, materials, hitStop: (ms: number) => ctx.clock.hitStop(ms),
     });
+    this.materials = materials;
   }
 
   // CharacterFactory jest jeszcze w JS — typy z inferencji są zbyt wąskie.
@@ -59,19 +63,36 @@ export class HeroesSkin extends Skin {
     playClip(piece, 'Idle', { fade: .2 });
   }
 
-  /** Atakujący wbiega na arenę, obrońca czeka w postawie bojowej. */
-  async enterArena(A: Piece, V: Piece, { midpoint, dir }: Duel) {
-    const { tween, wait, ease, sound } = this.ctx;
-    const gap = .55;
+  /**
+   * Wręcz: obaj stoją blisko, atakujący zaraz wbiegnie. Strzelec: stoi daleko, a ofiara
+   * stoi bokiem w spoczynku — niczego się nie spodziewa.
+   */
+  arrange(A: Piece, V: Piece, { midpoint, dir }: Duel) {
     this.setPedestal(A, false);
     this.setPedestal(V, false);
-    A.position.copy(midpoint).addScaledVector(dir, -gap - 1.4).setY(0);
-    V.position.copy(midpoint).addScaledVector(dir, gap).setY(0);
+    const ranged = this.ranged(A);
+    A.position.copy(midpoint).addScaledVector(dir, ranged ? -1.3 : -.55).setY(0);
+    V.position.copy(midpoint).addScaledVector(dir, ranged ? 1.1 : .55).setY(0);
     A.rotation.y = Math.atan2(dir.x, dir.z);
-    V.rotation.y = Math.atan2(-dir.x, -dir.z);
-    this.stance(V);
+    V.rotation.y = ranged ? Math.atan2(dir.z, -dir.x) : Math.atan2(-dir.x, -dir.z);
+    if (ranged) { playClip(V, 'Idle', { fade: .1 }); playClip(A, 'Idle', { fade: .1 }); } else this.stance(V);
+  }
+
+  cameraBounds(A: Piece) { return this.ranged(A) ? { width: 3.1, height: 1.35 } : { width: 1.55, height: 1.25 }; }
+
+  async enterArena(A: Piece, V: Piece, { dir }: Duel) {
+    const { tween, wait, ease, sound } = this.ctx;
+    if (this.ranged(A)) {
+      // Strzelec wyłania się z cienia: bez kroków, bez okrzyku.
+      A.scale.setScalar(.001);
+      await tween(.25, k => A.scale.setScalar(Math.max(.001, k)), ease.out);
+      await wait(.3);
+      return;
+    }
+    // Atakujący wbiega na arenę, obrońca czeka w postawie bojowej.
+    const to = A.position.clone(), from = to.clone().addScaledVector(dir, -1.4);
+    A.position.copy(from);
     playClip(A, 'Run', { fade: .1 });
-    const from = A.position.clone(), to = midpoint.clone().addScaledVector(dir, -gap);
     let lastStep = -1;
     await tween(.55, k => {
       A.position.lerpVectors(from, to, k);
@@ -80,6 +101,11 @@ export class HeroesSkin extends Skin {
     }, ease.lin);
     this.stance(A);
     await wait(.35);
+  }
+
+  /** Strzelec atakuje z zaskoczenia — bez wymiany ciosów. */
+  pickTechniques(A?: Piece, V?: Piece, random = Math.random) {
+    return A && this.ranged(A) ? [] : super.pickTechniques(A, V, random);
   }
 
   async playTechnique(name: string, A: Piece, V: Piece) {
@@ -102,7 +128,25 @@ export class HeroesSkin extends Skin {
     await wait(.15);
   }
 
-  finalStrike(A: Piece, V: Piece) { return this.strike(A, V, 'hit', 0); }
+  /** Wręcz: rozstrzygający cios. Strzelec: cisza przed strzałem — napina łuk albo skupia zaklęcie. */
+  async finalStrike(A: Piece, V: Piece) {
+    if (!this.ranged(A)) return this.strike(A, V, 'hit', 0);
+    const { wait, sound, effects } = this.ctx;
+    if (A.userData.style === 'bow') {
+      playClip(A, 'Bow_Attack_Draw', { once: true, fade: .1 });
+      sound.select();
+      await wait(.9);
+    } else {
+      playClip(A, 'Spell1', { once: true, fade: .1, timeScale: .8 });
+      sound.magic();
+      const hand = A.userData.tip;
+      for (let i = 0; i < 6; i++) {
+        effects.emitImpactSparks(hand.getWorldPosition(new THREE.Vector3()), 4);
+        await wait(.1);
+      }
+    }
+    void V;
+  }
 
   execute(kind: string, A: Piece, V: Piece, { dir, side }: Duel): Promise<void> {
     return (this.fx.finishers as Record<string, Finisher>)[kind](A, V, dir, side);
@@ -129,6 +173,36 @@ export class HeroesSkin extends Skin {
     u.rig.position.y = on ? 0 : -u.pedestalHeight;
   }
 
+  /**
+   * Lot strzały albo pocisku magii do tułowia obrońcy. Strzała trafiająca utkwi w ciele;
+   * zablokowana albo chybiona znika.
+   */
+  private async projectile(attacker: Piece, defender: Piece, outcome: string) {
+    const { scene, tween, ease } = this.ctx;
+    const bow = attacker.userData.style === 'bow';
+    const from = attacker.userData.tip.getWorldPosition(new THREE.Vector3());
+    const target = this.torso(defender);
+    if (outcome === 'dodge') target.add(this.towards(attacker, defender).multiplyScalar(1.5));
+    const missile: THREE.Object3D = bow ? createArrow(this.materials) : this.createBolt();
+    scene.add(missile);
+    missile.position.copy(from);
+    missile.lookAt(target);
+    this.ctx.sound.whoosh(bow ? 1.7 : .9);
+    await tween(bow ? .1 : .18, k => missile.position.lerpVectors(from, target, k), ease.lin);
+    const sticks = bow && (outcome === 'hit' || outcome === 'graze');
+    if (sticks) (defender.userData.bones.Torso || defender).attach(missile);
+    else {
+      scene.remove(missile);
+      missile.traverse((o: any) => { o.geometry?.dispose(); if (!bow) o.material?.dispose(); });
+    }
+  }
+
+  /** Kula magii — jaśniejsza niż biel, więc łapie poświatę. */
+  private createBolt() {
+    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9a6bff).multiplyScalar(5) });
+    return new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 8), material);
+  }
+
   /** Przewrót w bok (klip „Roll”) i powrót na miejsce. */
   private dodge(defender: Piece, attacker: Piece) {
     const forward = this.towards(attacker, defender);
@@ -153,13 +227,18 @@ export class HeroesSkin extends Skin {
     const a = attacker.userData;
     const clip = a.attackClips[clipIndex % a.attackClips.length];
     const length = this.clipLength(attacker, clip);
-    playClip(attacker, clip, { once: true, fade: .08 });
+    const ranged = this.ranged(attacker);
+    playClip(attacker, clip, { once: true, fade: .08, timeScale: ranged ? 1.4 : 1 });
     S.whoosh(1.1);
     const dodging = outcome === 'dodge' ? wait(length * .15).then(() => this.dodge(defender, attacker)) : null;
-    await wait(length * .5);
+    if (ranged) {
+      // Strzała albo pocisk magii z bliska: lot zamiast kontaktu ostrza.
+      await wait(length * .25);
+      await this.projectile(attacker, defender, outcome);
+    } else await wait(length * .5);
     if (outcome === 'block') {
       playClip(defender, 'RecieveHit_Attacking', { once: true, fade: .05 });
-      impact(a.tip.getWorldPosition(new THREE.Vector3()), 0xffd27a, .8);
+      impact(ranged ? this.torso(defender) : a.tip.getWorldPosition(new THREE.Vector3()), ranged && a.style === 'spell' ? 0x9a6bff : 0xffd27a, .8);
       this.knockback(defender, attacker, .12);
     } else if (outcome === 'hit' || outcome === 'graze') {
       playClip(defender, 'RecieveHit', { once: true, fade: .05 });

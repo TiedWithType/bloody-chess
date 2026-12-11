@@ -85,7 +85,9 @@ export abstract class Skin {
   /** Przejście figury na pole `to`. jump: skoczek przeskakuje nad innymi. */
   abstract travel(piece: Piece, to: THREE.Vector3, jump: boolean): Promise<void>;
 
-  /** Ustawia walczących na arenie i rozgrywa ich wejście. */
+  /** Ustawia walczących na arenie (od razu, przed ustawieniem kamery). */
+  abstract arrange(A: Piece, V: Piece, duel: Duel): void;
+  /** Wejście na arenę: dobiegnięcie, dobycie broni, wycelowanie… */
   abstract enterArena(A: Piece, V: Piece, duel: Duel): Promise<void>;
   /** Kadr kamery w walce (szerokość i wysokość obu figur). */
   cameraBounds(_A: Piece, _V: Piece): CameraBounds { return { width: 1.55, height: 1.25 }; }
@@ -100,8 +102,8 @@ export abstract class Skin {
   /** Król ginie po macie. */
   abstract finishKing(king: Piece): Promise<void>;
 
-  /** Losuje 2–3 różne wymiany; nie powtarza sekwencji z poprzedniej walki. */
-  pickTechniques(random = Math.random): string[] {
+  /** Losuje 2–3 różne wymiany; nie powtarza sekwencji z poprzedniej walki. Pusta lista = bez wymiany ciosów. */
+  pickTechniques(_A?: Piece, _V?: Piece, random = Math.random): string[] {
     const pool = [...this.techniques];
     const draw = () => {
       for (let i = pool.length - 1; i > 0; i--) {

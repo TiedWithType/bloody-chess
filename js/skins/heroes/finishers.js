@@ -17,7 +17,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const spin = s => new V3(rnd(-s, s), rnd(-s, s), rnd(-s, s));
 
 export class HeroFinishers {
-  constructor({ effects, dismember, sound, flash, shake, tween, wait, ease, scene, materials }) {
+  constructor({ effects, dismember, sound, flash, shake, tween, wait, ease, scene, materials, hitStop: clockHitStop }) {
     const S = sound;
     const blood = (...args) => effects.emitBloodParticles(...args);
     const fling = (part, velocity, angular, owner) => effects.detachAsDebris(part.object, velocity, angular, owner, part.radius);
@@ -85,7 +85,8 @@ export class HeroFinishers {
         flash.color.setHex(0x6a3cff); flash.position.copy(center);
         const p0 = V.position.clone();
         playClip(V, 'RecieveHit', { timeScale: 1.6 });
-        await tween(1.3, k => {
+        // Zaklęcie gońca działa z zaskoczenia i szybko; mat króla trwa dłużej.
+        await tween(A ? .8 : 1.3, k => {
           V.position.set(p0.x + rnd(-.04, .04) * k, k * 1.1, p0.z + rnd(-.04, .04) * k);
           V.scale.setScalar(1 + k * .25);
           flash.level = k * 5;
@@ -108,49 +109,37 @@ export class HeroFinishers {
         await wait(1.1);
       },
 
-      async pierce(A, V, dir, side) {
-        const bow = A.userData.tip;
-        playClip(A, 'Bow_Attack_Draw', { once: true });
-        S.select();
-        await wait(.8);
-        const targets = [['Torso', .0], ['Abdomen', .06], ['Head', 0]];
-        for (let i = 0; i < targets.length; i++) {
-          const [boneName, offset] = targets[i];
-          playClip(A, 'Bow_Attack_Shoot', { once: true, fade: .05 });
-          await wait(.12);
-          S.whoosh(1.6);
-          const bone = V.userData.bones[boneName] || V.userData.model;
-          const from = bow.getWorldPosition(new V3());
-          const to = bone.getWorldPosition(new V3()).addScaledVector(side, rnd(-.05, .05)).setY(bone.getWorldPosition(new V3()).y + offset);
-          const arrow = createArrow(materials);
-          scene.add(arrow);
-          arrow.position.copy(from);
-          arrow.lookAt(to);
-          await tween(.11, k => arrow.position.lerpVectors(from, to.clone().addScaledVector(dir, -.12), k), ease.lin);
-          bone.attach(arrow);
-          blood(to, dir.clone().setY(.4), 22, 3, .5);
-          S.thud(.6); S.splat(.5); shake(.15);
-          if (i < targets.length - 1) {
-            playClip(V, 'RecieveHit', { once: true, fade: .05 });
-            S.grunt(V.userData.w);
-            await wait(.45);
-            playClip(A, 'Bow_Attack_Draw', { once: true, timeScale: 1.6 });
-            await wait(.35);
-          } else {
-            // Ostatnia strzała zrywa głowę razem z grotem.
-            const part = dismember.sever(V, 'Head', { capRadius: .05 });
-            if (part) {
-              fling(part, dir.clone().multiplyScalar(3.2).setY(2.6), spin(14), V);
-              spurt(part.stumpBone, 2.2, 70, 3.4, V);
-              blood(part.joint, dir, 40, 4.5, .6);
-            }
-            S.slice(); S.scream(V.userData.w); shake(.35);
-            die(V);
-          }
-        }
-        playClip(A, 'Idle_Attacking');
-        await wait(1.4);
-        pool(V.position.clone().addScaledVector(dir, .5), .8, 2.5);
+      /**
+       * Strzał z zaskoczenia: łuczniczka (już wycelowana w finalStrike) puszcza cięciwę,
+       * strzała przebija głowę na wylot, ofiara pada natychmiast.
+       */
+      async pierce(A, V, dir) {
+        playClip(A, 'Bow_Attack_Shoot', { once: true, fade: .03, timeScale: 1.3 });
+        await wait(.08);
+        S.whoosh(1.8);
+        const head = V.userData.bones.Head || V.userData.model;
+        const from = A.userData.tip.getWorldPosition(new V3());
+        const to = head.getWorldPosition(new V3());
+        const arrow = createArrow(materials);
+        scene.add(arrow);
+        arrow.position.copy(from);
+        arrow.lookAt(to);
+        await tween(.09, k => arrow.position.lerpVectors(from, to, k), ease.lin);
+        // Grot wychodzi potylicą: strzała tkwi w głowie, krew tryska do tyłu.
+        arrow.position.copy(to).addScaledVector(dir, .06);
+        head.attach(arrow);
+        blood(to, dir.clone().setY(.25), 55, 5.5, .5, 1.1);
+        blood(to, dir.clone().negate().setY(.6), 14, 2, .4);
+        spurt(head, 1.6, 60, 2.6, V);
+        S.crunch(); S.splat(1.2); shake(.3);
+        clockHitStop?.(120);
+        playClip(V, 'Death', { once: true, fade: .02, timeScale: 1.7 });
+        await wait(.25);
+        playClip(A, 'Idle', { fade: .3 });
+        await wait(1.1);
+        S.thud();
+        pool(V.position.clone().addScaledVector(dir, .55), .75, 2.5);
+        await wait(.4);
       },
 
       async judgment(A, V, dir, side) {
@@ -218,7 +207,7 @@ export class HeroFinishers {
 }
 
 /** Prosta strzała: drzewce, grot i lotki; przód = +Z (dla lookAt). */
-function createArrow(materials) {
+export function createArrow(materials) {
   const arrow = new THREE.Group();
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .5, 6), materials.wood);
   shaft.rotation.x = Math.PI / 2;
