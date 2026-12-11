@@ -15,24 +15,27 @@ Kod został rozdzielony na mniejsze moduły i uporządkowany wokół klas o jasn
 │   └── animation-manager.test.js
 └── js/
     ├── game.js                  # punkt wejścia i koordynacja partii
+    ├── i18n.js                  # teksty PL/EN i przełącznik języka
     ├── chess-engine.js          # algorytmy i reguły szachowe
     ├── chess/
     │   └── ChessEngine.js       # obiektowe API silnika
     ├── scene/
     │   ├── SceneManager.js      # scena, światła, podłoga i szachownica
     │   ├── CameraController.js  # kamera, gesty, zoom i raycasting
-    │   └── PieceFactory.js      # budowanie modeli figur
+    │   └── CharacterFactory.js  # figury-wojownicy ze szkieletem (GLB)
     ├── animation/
     │   └── AnimationManager.js  # animacje i przemieszczanie modeli
     ├── ai-worker.js             # AI w osobnym wątku (Web Worker)
     ├── audio/
     │   ├── AudioManager.js      # efekty dźwiękowe + lektor
-    │   └── Announcer.js         # lektor (Web Speech API)
+    │   ├── Announcer.js         # lektor z nagrań PL/EN
+    │   └── voice-lines.js       # lista kwestii (generowana)
     ├── visual/
     │   └── EmberField.js        # żarzące się drobiny (THREE.Points)
     └── game/
         ├── EffectsManager.js    # cząsteczki, ślady i fizyka efektów
-        ├── CombatEffects.js     # sekwencje animacji starć
+        ├── CombatEffects.js     # egzekucje (finiszery)
+        ├── Dismemberment.js     # odcinanie części ciała po kościach
         ├── WeaponTrail.js       # smugi za ostrzem
         └── GameUI.js            # przyciski i dopasowanie rozmiaru
 ```
@@ -41,7 +44,7 @@ Kod został rozdzielony na mniejsze moduły i uporządkowany wokół klas o jasn
 
 - **SceneManager** — inicjalizuje renderer, kamerę, oświetlenie, planszę i materiały.
 - **CameraController** — obsługuje orbitowanie, przybliżanie, gesty dotykowe, raycasting i ujęcia kamery.
-- **PieceFactory** — buduje modele figur na podstawie symboli silnika.
+- **CharacterFactory** — klonuje postacie ze szkieletem, dodaje cokół, koronę i hitbox, odtwarza klipy animacji.
 - **AnimationManager** — zarządza kolejką animacji i aktualizuje ją w pętli renderowania.
 - **EffectsManager** — zarządza efektami cząsteczkowymi, ich fizyką oraz sprzątaniem obiektów.
 - **CombatEffects** — przechowuje osobne sekwencje animacji wykorzystywane podczas starć.
@@ -64,7 +67,7 @@ npm run preview  # podgląd builda
 npm test         # testy silnika szachowego i animacji
 ```
 
-Nagrania lektora leżą w `public/audio/voice/` (Vite kopiuje je bez zmian). Podgląd wszystkich modeli figur: `npm run dev`, potem `/tools/preview.html`.
+Nagrania lektora leżą w `public/audio/voice/<język>/`, modele w `public/models/` (Vite kopiuje je bez zmian). Podgląd modeli: `/tools/preview.html?clip=Walk`, podgląd odcinania: `/tools/gore-preview.html?cut=Head`.
 
 ## Weryfikacja
 
@@ -133,3 +136,17 @@ Podczas bicia plansza przechodzi w tryb pojedynku: pozostałe figury i elementy 
 - `PCFSoftShadowMap` (usunięty w nowym three.js) zastąpiony `PCFShadowMap`; scalanie geometrii figur przez `BufferGeometryUtils.mergeGeometries`.
 - Wątek AI budowany przez Vite (`worker.format: 'es'`).
 - Na Vercelu: preset Vite (`npm run build`, katalog `dist`).
+
+## Wersja 10 — postacie ze szkieletem, natywny three.js, PL/EN
+
+- **Figury to animowane postacie** z paczki Quaternius „RPG Characters” (CC0): król — wojownik, hetman — kleryczka, wieża — łuczniczka, goniec — czarodziej, skoczek — mnich, pion — łotrzyk. Chodzą, biegają, skoczek przeskakuje przewrotem, walczą klipami ataku, bloku i uniku. Modele przekonwertowane z FBX do GLB skryptem `tools/characters/` (przeglądarkowy FBXLoader + GLTFExporter, tekstury JPEG, odchudzone ścieżki animacji): 3,2 MB na sześć postaci.
+- **Gore po kościach:** `Dismemberment` wycina z pozy w danej chwili trójkąty należące do kości (głowa, ręce, nogi, tułów), zwija tę kość w szkielecie i wyrzuca odciętą część z raną na kikucie. Hetman przecina na pół płaszczyzną.
+- **Egzekucje:** dekapitacja (pion), zmiażdżenie skokiem (skoczek), rozerwanie zaklęciem (goniec), przeszycie strzałami (wieża), wyrok niebios — promień światła i cięcie na pół (hetman), rzeź kawałek po kawałku (król).
+- **Natywny three.js 0.187:** zarządzanie kolorem, fizyczne jednostki świateł, mapa otoczenia (RoomEnvironment), tone mapping ACES i poświata (UnrealBloom). Na słabszym telefonie gra sama wyłącza poświatę i obniża rozdzielczość, gdy klatka trwa dłużej niż ~26 ms.
+- **Polski i angielski:** cały interfejs, dymki i lektor. Język domyślnie wynika z ustawień telefonu; przełącznik w menu i przycisk PL/EN w górnym pasku (wybór zapamiętany). Angielski lektor: Piper `en_US-john-medium`. Kwestie obu języków: `tools/voice/lines.json`, generator: `python3 tools/voice/gen.py <katalog z modelami .onnx>`. Każde nagranie sprawdzone modelem Whisper.
+
+## Licencje zasobów
+
+- Postacie: Quaternius, „RPG Characters – Nov 2020” — CC0 (quaternius.com).
+- Głos polski: Piper `pl_PL-darkman-medium` — CC0.
+- Głos angielski: Piper `en_US-john-medium` — domena publiczna (nagrania LibriVox).

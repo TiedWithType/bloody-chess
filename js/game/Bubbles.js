@@ -2,16 +2,7 @@
  * Dymki z reakcjami figur. Każdy dymek to element HTML przyklejony do głowy figury:
  * co klatkę rzutujemy jej pozycję 3D na ekran.
  */
-export const REACTIONS = {
-  victim: ['Nieee! Brat!', 'Pomścimy cię!', 'To mógł być każdy z nas…', 'Kto to posprząta?', 'Nie patrzcie tam!',
-    'Za co?!', 'Zapamiętam to!', 'Mam krew na butach…', 'Odwrót? Jaki odwrót?!', 'Był taki młody…'],
-  attacker: ['Ha! Następny!', 'Czysta robota.', 'Ładnie, szefie!', 'Kto następny?', 'Chwała zwycięzcy!',
-    'Ooo, to musiało boleć.', 'Jeszcze raz!', 'Plansza jest nasza!'],
-  check: ['Straże! STRAŻE!', 'Ktoś mnie osłoni?!', 'To tylko zadrapanie…', 'Spokojnie, mam plan.'],
-  promotion: ['Patrzcie, awansowałem!', 'Nareszcie ktoś mnie doceni.', 'Teraz porozmawiamy.'],
-};
-export const randomReaction = kind => REACTIONS[kind][Math.floor(Math.random() * REACTIONS[kind].length)];
-
+// Teksty reakcji leżą w i18n.js (randomReaction).
 const MAX_BUBBLES = 4;
 
 export class Bubbles {
@@ -56,8 +47,10 @@ export class Bubbles {
         if (now > item.until + 300 || !item.piece.parent) this.remove(item);
         continue;
       }
-      item.piece.userData.head.getWorldPosition(this.point);
-      this.point.y += .45 * item.piece.userData.scale;
+      // Dymek nad głową postaci (kość „Head”), niezależnie od animacji.
+      const u = item.piece.userData;
+      (u.bones?.Head || item.piece).getWorldPosition(this.point);
+      this.point.y += .32;
       this.point.project(this.camera);
       const visible = !hidden && this.point.z < 1;
       item.el.style.visibility = visible ? 'visible' : 'hidden';

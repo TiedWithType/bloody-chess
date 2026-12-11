@@ -13,53 +13,61 @@
 <body>
 
 <div id="hud">
-  <div id="status">Krwawe szachy</div>
+  <div id="status" data-i18n="title">Krwawe szachy</div>
   <div id="btns">
-    <button id="bNew" class="icon-button" type="button" aria-label="Nowa gra" title="Nowa gra">
+    <button id="bNew" class="icon-button" type="button" data-i18n-label="newGame" aria-label="Nowa gra" title="Nowa gra">
       <span class="material-symbols-rounded" aria-hidden="true">sports_esports</span>
     </button>
-    <button id="bAnim" class="icon-button" type="button" aria-label="Walki: pełne" aria-pressed="true" title="Walki: pełne">
+    <button id="bAnim" class="icon-button" type="button" data-i18n-label="fightsFull" aria-label="Walki: pełne" aria-pressed="true" title="Walki: pełne">
       <span id="bAnimIcon" class="material-symbols-rounded" aria-hidden="true">slow_motion_video</span>
     </button>
-    <button id="bCom" class="icon-button" type="button" aria-label="Komentator AI: wyłączony" aria-pressed="false" title="Komentator AI" hidden>
+    <button id="bCom" class="icon-button" type="button" data-i18n-label="aiOff" aria-label="Komentator AI: wyłączony" aria-pressed="false" title="Komentator AI" hidden>
       <span class="material-symbols-rounded" aria-hidden="true">smart_toy</span>
     </button>
-    <button id="bSnd" class="icon-button" type="button" aria-label="Dźwięk: włączony" aria-pressed="true" title="Dźwięk: włączony">
+    <button id="bSnd" class="icon-button" type="button" data-i18n-label="soundOn" aria-label="Dźwięk: włączony" aria-pressed="true" title="Dźwięk: włączony">
       <span id="bSndIcon" class="material-symbols-rounded" aria-hidden="true">volume_up</span>
+    </button>
+    <button id="bLang" class="icon-button" type="button" data-i18n-label="language" aria-label="Język" title="Język">
+      <span id="bLangText" class="lang-code" aria-hidden="true">PL</span>
     </button>
   </div>
 </div>
 <div id="vig"></div>
 <div id="bubbles" aria-live="polite"></div>
-<div id="commentary" aria-live="polite"><small>Komentator AI</small><span id="commentaryText"></span></div>
+<div id="commentary" aria-live="polite"><small data-i18n="commentator">Komentator AI</small><span id="commentaryText"></span></div>
 <div id="combat-title" aria-live="polite">
-  <div class="combat-kicker">POJEDYNEK NA ŚMIERĆ I ŻYCIE</div>
+  <div class="combat-kicker" data-i18n="combatKicker">POJEDYNEK NA ŚMIERĆ I ŻYCIE</div>
   <div class="combat-versus"><span id="combat-left">BIAŁY RYCERZ</span><b>VS</b><span id="combat-right">CZARNY HETMAN</span></div>
-  <div class="combat-subtitle">ARENA KRWI · DOTKNIJ, BY PRZEWINĄĆ</div>
+  <div class="combat-subtitle" data-i18n="combatSub">ARENA KRWI · DOTKNIJ, BY PRZEWINĄĆ</div>
 </div>
 <div id="fx"><b id="fxT">EGZEKUCJA</b><i id="fxS"></i></div>
 
 <div class="ov" id="menu">
   <div class="card">
-    <h1>Krwawe szachy</h1>
-    <span class="age">18+ · brutalna przemoc fantasy</span>
-    <p>Każde bicie to pojedynek na śmierć. Zwycięzca kończy rywala egzekucją, a krew zostaje na planszy do końca partii.</p>
+    <h1 data-i18n="title">Krwawe szachy</h1>
+    <span class="age" data-i18n="age">18+ · brutalna przemoc fantasy</span>
+    <p data-i18n="intro">Każde bicie to pojedynek na śmierć. Zwycięzca kończy rywala egzekucją, a krew zostaje na planszy do końca partii.</p>
+    <p class="loading" id="loading" aria-live="polite">Wczytywanie wojowników…</p>
     <div class="col">
-      <button class="pri" id="bAI">Graj z komputerem (białe)</button>
-      <button id="b2P">Dwóch graczy na jednym telefonie</button>
+      <button class="pri" id="bAI" data-i18n="playAI">Graj z komputerem (białe)</button>
+      <button id="b2P" data-i18n="play2P">Dwóch graczy na jednym telefonie</button>
     </div>
-    <p class="tip">Dotknij figurę, potem pole. Przeciągnij palcem, żeby obrócić kamerę, uszczypnij, żeby przybliżyć. Podczas walki dotknij ekranu, żeby ją przewinąć.</p>
+    <div class="lang-switch" role="group" aria-label="Język / Language">
+      <button type="button" data-lang="pl" lang="pl">Polski</button>
+      <button type="button" data-lang="en" lang="en">English</button>
+    </div>
+    <p class="tip" data-i18n="tip">Dotknij figurę, potem pole. Przeciągnij palcem, żeby obrócić kamerę, uszczypnij, żeby przybliżyć. Podczas walki dotknij ekranu, żeby ją przewinąć.</p>
   </div>
 </div>
 <div class="ov" id="promo" hidden>
   <div class="card">
-    <h2>Awans piona</h2>
-    <p>Wybierz, kim pion wróci na pole bitwy.</p>
+    <h2 data-i18n="promoTitle">Awans piona</h2>
+    <p data-i18n="promoText">Wybierz, kim pion wróci na pole bitwy.</p>
     <div class="promo-grid">
-      <button type="button" data-promo="q">Hetman</button>
-      <button type="button" data-promo="r">Wieża</button>
-      <button type="button" data-promo="b">Goniec</button>
-      <button type="button" data-promo="n">Skoczek</button>
+      <button type="button" data-promo="q" data-i18n="promoQ">Hetman</button>
+      <button type="button" data-promo="r" data-i18n="promoR">Wieża</button>
+      <button type="button" data-promo="b" data-i18n="promoB">Goniec</button>
+      <button type="button" data-promo="n" data-i18n="promoN">Skoczek</button>
     </div>
   </div>
 </div>
@@ -67,7 +75,7 @@
   <div class="card">
     <h1 id="endT">Szach mat</h1>
     <p id="endS"></p>
-    <div class="col"><button class="pri" id="bAgain">Jeszcze raz</button></div>
+    <div class="col"><button class="pri" id="bAgain" data-i18n="again">Jeszcze raz</button></div>
   </div>
 </div>
 

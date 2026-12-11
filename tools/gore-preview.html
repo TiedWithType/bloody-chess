@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><body style="margin:0;background:#111">
+<!-- Podgląd cięć postaci: `npm run dev`, potem /tools/gore-preview.html?cut=Head (albo split, explode, smash). -->
+<script type="module">
+import * as THREE from 'three';
+import { SceneManager } from '../js/scene/SceneManager.js';
+import { CharacterFactory, playClip } from '../js/scene/CharacterFactory.js';
+import { Dismemberment, keepCollapsed } from '../js/game/Dismemberment.js';
+const q = new URLSearchParams(location.search);
+const sm = new SceneManager(THREE, (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+const { resize, composer, renderer, scene, camera, materials } = sm.initialize();
+resize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+const factory = new CharacterFactory(materials);
+await factory.load();
+const dis = new Dismemberment({ scene, goreMaterial: materials.gore });
+const piece = factory.createPiece(q.get('p') || 'k');
+scene.add(piece);
+playClip(piece, q.get('clip') || 'Idle_Attacking', { fade: 0 });
+piece.userData.mixer.update(.4);
+const cut = q.get('cut') || 'Head';
+let parts = [];
+if (cut === 'split') parts = dis.splitByPlane(piece, new THREE.Vector3(0, .6, 0), new THREE.Vector3(1, 0, 0));
+else if (cut === 'explode') parts = dis.explode(piece);
+else for (const name of cut.split(',')) { const r = dis.sever(piece, name); if (r) parts.push(r); }
+parts.forEach((p, i) => p.object.position.add(new THREE.Vector3(((i % 3) - 1) * .5 + (p.side || 0) * .25, .25 + Math.floor(i / 3) * .15, .1)));
+piece.userData.mixer.update(.2); keepCollapsed(piece);
+camera.position.set(.9, 1.1, 2.2); camera.lookAt(0, .6, 0);
+composer.render();
+window.done = { parts: parts.length };
+</script></body></html>

@@ -2,14 +2,15 @@ import { VOICE_LINES } from './voice-lines.js';
 
 /**
  * Lektor areny.
- * - Stałe okrzyki odtwarza z nagrań (audio/voice/*.mp3) przez WebAudio — brzmią tak samo
+ * - Stałe okrzyki odtwarza z nagrań (audio/voice/<język>/*.mp3) przez WebAudio — brzmią tak samo
  *   na każdym telefonie i nie zależą od głosów systemu.
  * - Tekst dynamiczny (komentarz AI) czyta głosem Claude'a (możliwość `tts` artefaktu),
  *   a gdy jej nie ma — systemową syntezą mowy.
  * - Ważniejsza kwestia nie jest przerywana mniej ważną; efekty są ściszane, gdy lektor mówi.
  */
-// Pliki leżą w public/audio/voice — Vite kopiuje je bez zmian do katalogu wyjściowego.
-const VOICE_URL = id => `${import.meta.env?.BASE_URL ?? '/'}audio/voice/${id}.mp3`;
+// Pliki leżą w public/audio/voice/<język> — Vite kopiuje je bez zmian do katalogu wyjściowego.
+const VOICE_URL = (lang, id) => `${import.meta.env?.BASE_URL ?? '/'}audio/voice/${lang}/${id}.mp3`;
+const SPEECH_LANG = { pl: 'pl-PL', en: 'en-US' };
 
 export class Announcer {
   constructor({ sound, onSpeaking } = {}) {
@@ -17,8 +18,9 @@ export class Announcer {
     this.onSpeaking = onSpeaking || (() => {});
     this.synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
     this.enabled = true;
+    this.language = 'pl';
     this.buffers = new Map();
-    this.loading = null;
+    this.loaded = new Map();
     this.current = null;
     this.priority = 0;
     this.lastLine = {};
@@ -32,16 +34,25 @@ export class Announcer {
   }
 
   pickSystemVoice() {
-    const voices = this.synth.getVoices().filter(voice => /^pl/i.test(voice.lang));
-    const score = voice => (/krzysztof|jacek|adam|marek|male/i.test(voice.name) ? 4 : 0)
+    const voices = this.synth.getVoices().filter(voice => voice.lang?.toLowerCase().startsWith(this.language));
+    const score = voice => (/krzysztof|jacek|adam|marek|daniel|guy|david|male/i.test(voice.name) ? 4 : 0)
       + (/google|natural|neural|online/i.test(voice.name) ? 2 : 0);
     this.systemVoice = voices.sort((a, b) => score(b) - score(a))[0] || null;
+  }
+
+  /** Zmienia język okrzyków; nagrania nowego języka dociągamy w tle. */
+  setLanguage(lang) {
+    if (!VOICE_LINES[lang]) return;
+    this.language = lang;
+    this.lastLine = {};
+    if (this.synth) this.pickSystemVoice();
+    if (this.sound.ctx) this.loadClips(lang);
   }
 
   /** Wywoływane przy geście użytkownika: tworzy AudioContext i wczytuje nagrania. */
   unlock() {
     this.sound.init();
-    if (!this.loading && this.sound.ctx) this.loading = this.loadClips();
+    if (this.sound.ctx) this.loadClips(this.language);
     if (this.synth && !this.unlocked) {
       this.unlocked = true;
       const warmup = new SpeechSynthesisUtterance(' ');
@@ -50,19 +61,24 @@ export class Announcer {
     }
   }
 
-  async loadClips() {
+  loadClips(lang) {
+    if (this.loaded.has(lang)) return this.loaded.get(lang);
     const ctx = this.sound.ctx;
-    this.output = ctx.createGain();
-    this.output.gain.value = .9;
-    // Lektor idzie przez limiter na końcu toru: nie przesteruje się razem z efektami.
-    this.output.connect(this.sound.limiter || ctx.destination);
-    const ids = Object.values(VOICE_LINES).flat().map(line => line.id);
-    const load = async (id, url) => {
-      const response = await fetch(url);
+    if (!this.output) {
+      this.output = ctx.createGain();
+      this.output.gain.value = .9;
+      // Lektor idzie przez limiter na końcu toru: nie przesteruje się razem z efektami.
+      this.output.connect(this.sound.limiter || ctx.destination);
+    }
+    const ids = Object.values(VOICE_LINES[lang]).flat().map(line => line.id);
+    const load = async id => {
+      const response = await fetch(VOICE_URL(lang, id));
       if (!response.ok) throw new Error(response.status);
-      this.buffers.set(id, await ctx.decodeAudioData(await response.arrayBuffer()));
+      this.buffers.set(`${lang}/${id}`, await ctx.decodeAudioData(await response.arrayBuffer()));
     };
-    await Promise.all(ids.map(id => load(id, VOICE_URL(id)).catch(() => {})));
+    const loading = Promise.all(ids.map(id => load(id).catch(() => {})));
+    this.loaded.set(lang, loading);
+    return loading;
   }
 
   playBuffer(buffer, priority) {
@@ -84,7 +100,7 @@ export class Announcer {
   get speaking() { return !!this.current || !!this.synth?.speaking; }
 
   pick(kind) {
-    const options = VOICE_LINES[kind];
+    const options = VOICE_LINES[this.language][kind];
     if (!options) return null;
     let line = options[Math.floor(Math.random() * options.length)];
     if (options.length > 1 && line.id === this.lastLine[kind]) line = options[(options.indexOf(line) + 1) % options.length];
@@ -98,7 +114,7 @@ export class Announcer {
     if (!line || !this.enabled) return line?.text;
     if (this.speaking && priority < this.priority) return line.text;
     this.stop();
-    const buffer = this.buffers.get(line.id);
+    const buffer = this.buffers.get(`${this.language}/${line.id}`);
     if (!buffer) { this.speakSystem(line.text, priority); return line.text; }
     this.playBuffer(buffer, priority);
     return line.text;
@@ -110,7 +126,7 @@ export class Announcer {
     for (let i = 0; i < 40 && this.speaking; i++) await new Promise(r => setTimeout(r, 150));
     if (this.aiVoice) {
       this.onSpeaking(true);
-      try { await this.aiVoice.speak(text, { language: 'pl', voice: 'rounded' }); return; }
+      try { await this.aiVoice.speak(text, { language: this.language, voice: 'rounded' }); return; }
       catch { /* odmowa, limit albo przerwanie: spróbuj syntezy systemu */ }
       finally { this.onSpeaking(false); }
     }
@@ -121,7 +137,7 @@ export class Announcer {
     if (!this.synth) return;
     const speak = () => {
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'pl-PL';
+      utterance.lang = SPEECH_LANG[this.language];
       if (this.systemVoice) utterance.voice = this.systemVoice;
       utterance.pitch = .6;
       utterance.rate = .92;

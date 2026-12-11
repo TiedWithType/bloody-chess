@@ -1,0 +1,280 @@
+{
+  "pl": {
+    "voice": "pl_PL-darkman-medium",
+    "lines": {
+      "fight": [
+        [
+          "fight_1",
+          "Do walki!"
+        ],
+        [
+          "fight_2",
+          "Do boju!"
+        ],
+        [
+          "fight_3",
+          "Niech poleje się krew!"
+        ],
+        [
+          "fight_4",
+          "Tylko jeden przeżyje!"
+        ]
+      ],
+      "firstBlood": [
+        [
+          "first_blood",
+          "Pierwsza krew!"
+        ]
+      ],
+      "execution": [
+        [
+          "execution",
+          "Czas na egzekucję!"
+        ]
+      ],
+      "decap": [
+        [
+          "decap_1",
+          "Dekapitacja!"
+        ],
+        [
+          "decap_2",
+          "Głowa spada z karku!"
+        ]
+      ],
+      "smash": [
+        [
+          "smash_1",
+          "Zmiażdżony!"
+        ],
+        [
+          "smash_2",
+          "Zmielony na miazgę!"
+        ]
+      ],
+      "explode": [
+        [
+          "explode_1",
+          "Rozerwanie!"
+        ],
+        [
+          "explode_2",
+          "Rozsadzony od środka!"
+        ]
+      ],
+      "pierce": [
+        [
+          "pierce_1",
+          "Przeszyty na wylot!"
+        ],
+        [
+          "pierce_2",
+          "Grad strzał!"
+        ]
+      ],
+      "judgment": [
+        [
+          "judgment_1",
+          "Wyrok niebios!"
+        ],
+        [
+          "judgment_2",
+          "Przecięty na pół!"
+        ]
+      ],
+      "dismember": [
+        [
+          "dismember_1",
+          "Krwawa rzeź!"
+        ],
+        [
+          "dismember_2",
+          "Kawałek po kawałku!"
+        ]
+      ],
+      "check": [
+        [
+          "check_1",
+          "Szach dla króla!"
+        ],
+        [
+          "check_2",
+          "Król jest w opałach!"
+        ]
+      ],
+      "promotion": [
+        [
+          "promo_1",
+          "Awans piona!"
+        ],
+        [
+          "promo_2",
+          "Nowa figura na polu bitwy!"
+        ]
+      ],
+      "mateWhite": [
+        [
+          "mate_white",
+          "To jest szach mat! Zwyciężają białe!"
+        ]
+      ],
+      "mateBlack": [
+        [
+          "mate_black",
+          "To jest szach mat! Zwyciężają czarne!"
+        ]
+      ],
+      "draw": [
+        [
+          "draw",
+          "Remis. Nikt nie wygrał."
+        ]
+      ],
+      "title": [
+        [
+          "title",
+          "Witajcie w krwawych szachach!"
+        ]
+      ]
+    }
+  },
+  "en": {
+    "voice": "en_US-john-medium",
+    "lines": {
+      "fight": [
+        [
+          "fight_1",
+          "Let the fight begin!"
+        ],
+        [
+          "fight_2",
+          "Fight to the death!"
+        ],
+        [
+          "fight_3",
+          "Let blood be spilled!"
+        ],
+        [
+          "fight_4",
+          "Only one survives!"
+        ]
+      ],
+      "firstBlood": [
+        [
+          "first_blood",
+          "First blood!"
+        ]
+      ],
+      "execution": [
+        [
+          "execution",
+          "Time for an execution!"
+        ]
+      ],
+      "decap": [
+        [
+          "decap_1",
+          "Decapitation!"
+        ],
+        [
+          "decap_2",
+          "Off with his head!"
+        ]
+      ],
+      "smash": [
+        [
+          "smash_1",
+          "Crushed to pieces!"
+        ],
+        [
+          "smash_2",
+          "Ground into dust!"
+        ]
+      ],
+      "explode": [
+        [
+          "explode_1",
+          "Torn apart!"
+        ],
+        [
+          "explode_2",
+          "Blown to pieces!"
+        ]
+      ],
+      "pierce": [
+        [
+          "pierce_1",
+          "Skewered!"
+        ],
+        [
+          "pierce_2",
+          "A storm of arrows!"
+        ]
+      ],
+      "judgment": [
+        [
+          "judgment_1",
+          "Divine judgment!"
+        ],
+        [
+          "judgment_2",
+          "Split in two!"
+        ]
+      ],
+      "dismember": [
+        [
+          "dismember_1",
+          "A bloody massacre!"
+        ],
+        [
+          "dismember_2",
+          "Piece by piece!"
+        ]
+      ],
+      "check": [
+        [
+          "check_1",
+          "Check! Protect the king!"
+        ],
+        [
+          "check_2",
+          "The king is in danger!"
+        ]
+      ],
+      "promotion": [
+        [
+          "promo_1",
+          "Promotion!"
+        ],
+        [
+          "promo_2",
+          "A new warrior joins the battle!"
+        ]
+      ],
+      "mateWhite": [
+        [
+          "mate_white",
+          "Checkmate! White wins!"
+        ]
+      ],
+      "mateBlack": [
+        [
+          "mate_black",
+          "Checkmate! Black wins!"
+        ]
+      ],
+      "draw": [
+        [
+          "draw",
+          "It is a draw. Nobody wins."
+        ]
+      ],
+      "title": [
+        [
+          "title",
+          "Welcome to Bloody Chess!"
+        ]
+      ]
+    }
+  }
+}

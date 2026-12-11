@@ -1,0 +1,81 @@
+<!DOCTYPE html><html><body>
+<!--
+  Konwerter postaci Quaternius „RPG Characters” (CC0) z FBX do GLB.
+  Uruchamiany przez convert.py w Chromium bez ekranu: FBXLoader → podmiana materiałów
+  na MeshStandardMaterial z teksturą JPEG 512 px → GLTFExporter (binarny GLB).
+-->
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Klipy, których gra używa, z ujednoliconymi nazwami.
+const RENAME = { Attacking_Idle: 'Idle_Attacking', Attack_Idle: 'Idle_Attacking' };
+const DROP = new Set(['PickUp', 'Run_Holding', 'Idle_Weapon', 'Run_Weapon']);
+const TEXTURE_FILE = name => (name === 'Bow_Texture' ? 'Ranger_Bow_Texture' : name) + '.jpg';
+
+function isRestTrack(root, track) {
+  const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(track.name);
+  const node = root.getObjectByName(nodeName);
+  if (!node) return false;
+  const rest = propertyName === 'position' ? node.position.toArray()
+    : propertyName === 'quaternion' ? node.quaternion.toArray()
+    : propertyName === 'scale' ? node.scale.toArray() : null;
+  if (!rest) return false;
+  const size = rest.length, values = track.values;
+  const scaleTolerance = propertyName === 'position' ? 1e-3 * Math.max(1, ...rest.map(Math.abs)) : 1e-4;
+  for (let i = 0; i < values.length; i += size) {
+    let same = true;
+    for (let k = 0; k < size; k++) if (Math.abs(values[i + k] - rest[k]) > scaleTolerance) same = false;
+    // Kwaternion q i -q to ten sam obrót.
+    if (!same && propertyName === 'quaternion') {
+      same = true;
+      for (let k = 0; k < size; k++) if (Math.abs(values[i + k] + rest[k]) > scaleTolerance) same = false;
+    }
+    if (!same) return false;
+  }
+  return true;
+}
+
+window.convert = async (fbxUrl, textureDir) => {
+  const root = await new FBXLoader().loadAsync(fbxUrl);
+  const loader = new THREE.TextureLoader();
+  const cache = new Map();
+  const texture = async name => {
+    if (!cache.has(name)) {
+      const map = await loader.loadAsync(`${textureDir}/${TEXTURE_FILE(name)}`);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.userData.mimeType = 'image/jpeg';
+      cache.set(name, map);
+    }
+    return cache.get(name);
+  };
+  const meshes = [];
+  root.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const mesh of meshes) {
+    const source = [].concat(mesh.material)[0];
+    const material = new THREE.MeshStandardMaterial({ name: source.name, map: await texture(source.name), roughness: .82, metalness: 0 });
+    mesh.material = material;
+    // FBXLoader daje geometrię bez indeksów: scalanie wspólnych wierzchołków zmniejsza ją kilkukrotnie.
+    const before = mesh.geometry;
+    mesh.geometry = mergeVertices(before, 1e-4);
+    before.dispose();
+  }
+  const clips = [];
+  for (const clip of root.animations) {
+    let name = clip.name.split('|').pop();
+    name = RENAME[name] || name;
+    if (DROP.has(name)) continue;
+    clip.name = name;
+    clip.optimize(); // usuwa powtarzające się klatki kluczowe
+    // Ścieżki stałe i równe pozie spoczynkowej kości nic nie zmieniają, a każda to osobny wpis JSON w GLB.
+    clip.tracks = clip.tracks.filter(track => !isRestTrack(root, track));
+    clips.push(clip);
+  }
+  const glb = await new GLTFExporter().parseAsync(root, { binary: true, animations: clips, onlyVisible: false });
+  return { bytes: Array.from(new Uint8Array(glb)), clips: clips.map(c => c.name) };
+};
+window.ready = true;
+</script></body></html>

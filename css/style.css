@@ -103,3 +103,9 @@ body.combat-mode::before,body.combat-mode::after{height:clamp(18px,4.5vh,42px);b
 #commentary small{display:block;font:700 10px/1.2 Orbitron,sans-serif;letter-spacing:.2em;color:var(--cyber-cyan);text-transform:uppercase;margin-bottom:4px}
 body.combat-mode #commentary{bottom:max(56px,7vh)}
 #btns .icon-button[hidden]{display:none}
+
+.card .loading{font:600 14px Rajdhani,system-ui,sans-serif;color:#d9a441;letter-spacing:.04em;margin:12px 0 0}
+.lang-code{font:800 14px Orbitron,sans-serif;letter-spacing:.04em}
+.lang-switch{display:flex;justify-content:center;gap:8px;margin:14px 0 4px}
+.lang-switch button{min-width:96px;padding:8px 12px;font-size:14px}
+.lang-switch button[aria-pressed="true"]{border-color:var(--red);color:#fff0e8;background:#2a0d12}

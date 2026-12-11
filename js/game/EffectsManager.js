@@ -129,11 +129,11 @@ export class EffectsManager {
       this.scene.add(sprite);
       return sprite;
     };
-    const glow = make(this.glowTexture, 1);
-    const ring = make(this.ringTexture, .95);
+    const glow = make(this.glowTexture, .55);
+    const ring = make(this.ringTexture, .7);
     const remove = sprite => { this.scene.remove(sprite); sprite.material.dispose(); };
-    this.animateOverTime(.18, k => { glow.scale.setScalar((.5 + k * .5) * strength); glow.material.opacity = 1 - k; }, this.easing.out).then(() => remove(glow));
-    this.animateOverTime(.34, k => { ring.scale.setScalar((.2 + k * 1.6) * strength); ring.material.opacity = .95 * (1 - k); }, this.easing.out).then(() => remove(ring));
+    this.animateOverTime(.18, k => { glow.scale.setScalar((.35 + k * .35) * strength); glow.material.opacity = .55 * (1 - k); }, this.easing.out).then(() => remove(glow));
+    this.animateOverTime(.34, k => { ring.scale.setScalar((.2 + k * 1.1) * strength); ring.material.opacity = .7 * (1 - k); }, this.easing.out).then(() => remove(ring));
   }
 
   /** Po pojedynku usuwa plamy, które powstały na podeście poza obszarem planszy. */
@@ -162,7 +162,9 @@ export class EffectsManager {
   /** Usuwa obiekt ze sceny i zwalnia jego geometrie (materiały są współdzielone). */
   disposeObject(object) {
     object.parent?.remove(object);
-    object.traverse(child => { if (child.geometry && child.geometry !== this.dropGeometry) child.geometry.dispose(); });
+    object.traverse(child => {
+      if (child.geometry && child.geometry !== this.dropGeometry && !child.geometry.userData.shared) child.geometry.dispose();
+    });
   }
 
   /** Czyści wszystkie efekty przed nową partią. */

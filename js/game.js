@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import { ChessEngine } from './chess/ChessEngine.js';
 import { AudioManager } from './audio/AudioManager.js';
-import { PieceFactory, CARRY_ANGLE } from './scene/PieceFactory.js';
-import { SceneManager, legacyPointIntensity } from './scene/SceneManager.js';
+import { CharacterFactory, playClip } from './scene/CharacterFactory.js';
+import { SceneManager } from './scene/SceneManager.js';
 import { AnimationManager } from './animation/AnimationManager.js';
 import { GameUI } from './game/GameUI.js';
-import { CombatEffects, selectRandomTechniques } from './game/CombatEffects.js';
+import { CombatEffects, FINISHER, selectRandomTechniques } from './game/CombatEffects.js';
+import { Dismemberment, keepCollapsed } from './game/Dismemberment.js';
 import { EffectsManager } from './game/EffectsManager.js';
 import { WeaponTrail } from './game/WeaponTrail.js';
 import { CameraController } from './scene/CameraController.js';
 import { EmberField } from './visual/EmberField.js';
 import { Commentator } from './game/Commentator.js';
-import { Bubbles, randomReaction } from './game/Bubbles.js';
+import { Bubbles } from './game/Bubbles.js';
+import { t, randomReaction, applyToDocument, setLanguage, getLanguage, onLanguageChange } from './i18n.js';
 
 // ===== Scena i usługi =====
 const V3 = THREE.Vector3;
@@ -20,10 +22,12 @@ const $ = id => document.getElementById(id);
 
 const sceneManager = new SceneManager(THREE, randomBetween);
 const {
-  renderer, scene, camera, flash, materials, squares, torches,
+  renderer, composer, resize, scene, camera, flash, materials, squares, torches,
   squarePosition, floorHeightAt, setArenaFloor,
 } = sceneManager.initialize();
-const pieceFactory = new PieceFactory(THREE, materials);
+const characters = new CharacterFactory(materials);
+/** Figury w scenie (na planszy i walczące) — ich miksery animacji aktualizujemy co klatkę. */
+const living = new Set();
 const chess = new ChessEngine();
 const audio = new AudioManager(randomBetween);
 const S = audio.sound;
@@ -44,7 +48,6 @@ const up = effects.up;
 const shake = amount => effects.addCameraShake(amount);
 const embers = new EmberField(THREE, scene, effects.glowTexture);
 const trails = [new WeaponTrail(THREE, scene, 0x8a6a48), new WeaponTrail(THREE, scene, 0x7a3a30)];
-const G = { box: (width, height, depth) => new THREE.BoxGeometry(width, height, depth) };
 const homeAngle = piece => piece.userData.w ? Math.PI : 0;
 const bubbles = new Bubbles(THREE, camera, $('bubbles'));
 
@@ -82,26 +85,16 @@ const clearMarkers = list => { list.forEach(m => scene.remove(m)); list.length =
 let state = null, history = [], objs = [], legalNow = [], selected = null;
 let busy = false, over = false, mode = 'ai', fullFights = true, gameId = 0, firstBlood = false;
 let combat = null; // { A, V } w trakcie pojedynku
-const fighters = new Set();
 
 const cameraController = new CameraController({
   THREE, camera, renderer, sound: S, squares,
-  getPieces: () => objs,
+  getPieces: () => objs.filter(Boolean).map(piece => piece.userData.hitbox),
   onSquareSelected: square => handleSquareClick(square),
 });
 const orbit = cameraController.orbit;
 
-const combatEffects = new CombatEffects({
-  THREE, V3, randomBetween, animateProperty, animateOverTime: tween, waitForAnimation: wait,
-  ease, S, up, shake, flash, G, M: materials, scene,
-  detachAsDebris: effects.detachAsDebris.bind(effects),
-  emitBloodParticles: effects.emitBloodParticles.bind(effects),
-  createParticleEmitter: effects.createParticleEmitter.bind(effects),
-  createGroundPool: effects.createGroundPool.bind(effects),
-  emitImpactSparks: effects.emitImpactSparks.bind(effects),
-  emitImpactBurst: effects.emitImpactBurst.bind(effects),
-  restoreFighterPose: (piece, duration) => restoreFighterPose(piece, duration),
-});
+const dismember = new Dismemberment({ scene, goreMaterial: materials.gore });
+const combatEffects = new CombatEffects({ effects, dismember, sound: S, flash, shake, tween, wait, ease, scene, materials });
 
 // ===== Komentator AI, napisy i dymki =====
 let storedCommentator = null;
@@ -116,9 +109,7 @@ function syncCommentator() {
   const on = commentator.enabled && commentator.available;
   announcer.aiVoice = on ? commentator.tts : null;
   $('bCom').setAttribute('aria-pressed', String(on));
-  const label = on ? 'Komentator AI: włączony' : 'Komentator AI: wyłączony';
-  $('bCom').setAttribute('aria-label', label);
-  $('bCom').setAttribute('title', label);
+  setLabel($('bCom'), on ? 'aiOn' : 'aiOff');
 }
 let commentaryTimer = 0;
 function showCommentary(text) {
@@ -130,7 +121,10 @@ function showCommentary(text) {
   commentaryTimer = setTimeout(() => box.classList.remove('on'), 6500);
   announcer.sayText(text);
 }
-const pieceName = piece => `${piece.userData.w ? 'biały' : 'czarny'} ${PIECE_LABELS[piece.userData.t].toLowerCase()}`;
+// Opisy zdarzeń dla komentatora AI zostają po polsku; język odpowiedzi ustala prompt.
+const PL_PIECES = { p: 'pion', n: 'skoczek', b: 'goniec', r: 'wieża', q: 'hetman', k: 'król' };
+const PL_FINISHERS = { decap: 'dekapitacja', smash: 'zmiażdżenie', explode: 'rozerwanie', pierce: 'przeszycie', judgment: 'wyrok niebios', dismember: 'rzeź' };
+const pieceName = piece => `${piece.userData.w ? 'biały' : 'czarny'} ${PL_PIECES[piece.userData.t]}`;
 const squareName = sq => 'abcdefgh'[sq & 7] + ((sq >> 3) + 1);
 function materialCount() {
   const value = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }, total = { w: 0, b: 0 };
@@ -139,7 +133,7 @@ function materialCount() {
 }
 function aiEvent(text, victimWhite) {
   return {
-    text, moveNumber: Math.ceil(history.length / 2), material: materialCount(),
+    text, language: getLanguage(), moveNumber: Math.ceil(history.length / 2), material: materialCount(),
     victimLabel: victimWhite ? 'białych' : 'czarnych', attackerLabel: victimWhite ? 'czarnych' : 'białych',
   };
 }
@@ -157,12 +151,9 @@ function showCaptureReactions(attacker, victimWhite, point, ai) {
 }
 const realDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const NAMES = { w: 'białe', b: 'czarne' };
-const PIECE_LABELS = { p: 'PION', n: 'SKOCZEK', b: 'GONIEC', r: 'WIEŻA', q: 'HETMAN', k: 'KRÓL' };
-const FINISHER = { p: 'decap', n: 'bisect', r: 'smash', b: 'explode', q: 'dismember', k: 'smash' };
-const FINISHER_NAME = { decap: 'Dekapitacja', bisect: 'Rozpłatanie', smash: 'Zmiażdżenie', explode: 'Rozerwanie', dismember: 'Rzeź' };
 
 function setStatus(text, check) {
+  delete $('status').dataset.i18n;
   $('status').textContent = text;
   $('status').classList.toggle('chk', !!check);
 }
@@ -171,23 +162,37 @@ function updateGameStatus() {
   const check = chess.isKingInCheck(state);
   clearMarkers(checkMarkers);
   if (check) addMarker(ringGeo, chkMat, chess.findKingSquare(state.b, state.turn === 'w'), .014, checkMarkers);
-  if (mode === 'ai' && state.turn === 'b') setStatus('Komputer szykuje cios…', check);
-  else setStatus((check ? 'Szach! ' : '') + 'Ruch: ' + NAMES[state.turn], check);
+  setStatus(statusText(check), check);
   $('bNew').disabled = busy;
 }
+function statusText(check) {
+  if (mode === 'ai' && state.turn === 'b') return t('thinking');
+  return (check ? t('checkPrefix') : '') + t('turn', { side: t('side')[state.turn] });
+}
+/** Ustawia klucz etykiety przycisku (aria-label i title) — przetłumaczy się też po zmianie języka. */
+function setLabel(button, key) {
+  button.dataset.i18nLabel = key;
+  button.setAttribute('aria-label', t(key));
+  button.setAttribute('title', t(key));
+}
 
+function createPiece(p, sq) {
+  const piece = characters.createPiece(p);
+  piece.position.copy(squarePosition(sq));
+  piece.rotation.y = homeAngle(piece);
+  piece.userData.sq = sq;
+  scene.add(piece);
+  living.add(piece);
+  return piece;
+}
+function removePiece(piece) {
+  living.delete(piece);
+  effects.disposeObject(piece);
+}
 function placePieces() {
-  objs.forEach(o => o && effects.disposeObject(o));
+  objs.forEach(o => o && removePiece(o));
   objs = Array(64).fill(null);
-  state.b.forEach((p, sq) => {
-    if (!p) return;
-    const piece = pieceFactory.createPiece(p);
-    piece.position.copy(squarePosition(sq));
-    piece.rotation.y = homeAngle(piece);
-    piece.userData.sq = sq;
-    scene.add(piece);
-    objs[sq] = piece;
-  });
+  state.b.forEach((p, sq) => { if (p) objs[sq] = createPiece(p, sq); });
 }
 
 function startNewGame(newMode) {
@@ -197,7 +202,6 @@ function startNewGame(newMode) {
   selected = null;
   combat = null;
   firstBlood = false;
-  fighters.clear();
   cameraController.cinematicShot = null;
   animation.tweens.length = 0;
   effects.clearAll();
@@ -262,44 +266,31 @@ function choosePromotion(candidates) {
   });
 }
 
-// ===== Pojedynek: postawa, ciosy, uniki =====
-function restoreFighterPose(piece, duration = .2) {
-  const u = piece.userData;
-  return Promise.all([
-    animateProperty(u.arm.rotation, 'x', -.35, duration),
-    animateProperty(u.arm2.rotation, 'x', -.3, duration),
-    animateProperty(u.upper.rotation, 'y', 0, duration),
-    animateProperty(piece.rotation, 'x', 0, duration),
-    animateProperty(piece.rotation, 'z', 0, duration),
-  ]);
-}
-const hasShield = piece => !!piece.userData.arm2.getObjectByName('shield');
-const setWeaponDrawn = (piece, drawn, duration = .25) => animateProperty(piece.userData.wpn.rotation, 'x', drawn ? 0 : CARRY_ANGLE, duration);
+// ===== Pojedynek: klipy animacji postaci =====
 function towards(from, to) { return to.position.clone().sub(from.position).setY(0).normalize(); }
+const stance = piece => playClip(piece, 'Idle_Attacking', { fade: .2 });
+const clipLength = (piece, name) => piece.userData.actions[name]?.getClip().duration ?? .7;
+const torsoOf = piece => (piece.userData.bones.Torso || piece.userData.model).getWorldPosition(new V3());
 
-/** Krótki krok do przodu (dist > 0) albo w tył; zwraca Promise ruchu. */
-function step(piece, direction, dist, duration = .14) {
-  const origin = piece.position.clone();
-  S.step();
-  return tween(duration, k => piece.position.copy(origin).addScaledVector(direction, dist * k), ease.out);
-}
-function applyKnockback(target, source, amount) {
+function applyKnockback(target, source, amount, duration = .25) {
   const d = towards(source, target), p0 = target.position.clone();
-  return tween(.22, k => {
+  return tween(duration, k => {
     const s = Math.sin(k * Math.PI) * amount;
     target.position.set(p0.x + d.x * s, p0.y, p0.z + d.z * s);
   });
 }
-/** Unik w bok i powrót; obrońca odchyla też tułów. */
+/** Przewrót w bok (klip „Roll”) i powrót na miejsce. */
 function dodge(defender, attacker) {
   const forward = towards(attacker, defender);
   const side = new V3(-forward.z, 0, forward.x).multiplyScalar(Math.random() < .5 ? 1 : -1);
   const p0 = defender.position.clone();
+  const angle = defender.rotation.y;
+  defender.rotation.y = Math.atan2(side.x, side.z);
+  playClip(defender, 'Roll', { once: true, timeScale: 1.4, fade: .05 });
   S.whoosh(.6);
-  return tween(.34, k => {
-    const s = Math.sin(k * Math.PI);
-    defender.position.copy(p0).addScaledVector(side, .34 * s).addScaledVector(forward, .12 * s);
-    defender.rotation.z = side.x * .25 * s;
+  return tween(.7, k => {
+    defender.position.copy(p0).addScaledVector(side, Math.sin(k * Math.PI) * .55);
+    if (k > .55) defender.rotation.y = angle;
   }, ease.io);
 }
 /** Trafienie: iskry, rozbłysk 3D, błysk światła, stop-klatka. */
@@ -314,99 +305,57 @@ function showImpact(position, color = 0xffc36b, strength = 1) {
   S.clang();
   S.thud(.62 * strength);
 }
-async function performStrike(attacker, defender, blocked) {
+/**
+ * Jeden cios z klipu postaci. outcome: 'block' | 'hit' | 'dodge' | 'graze'.
+ * Kontakt następuje w połowie klipu; obie postacie wracają potem do postawy bojowej.
+ */
+async function performStrike(attacker, defender, outcome, clipIndex = 0) {
   const a = attacker.userData, d = defender.userData;
-  const forward = towards(attacker, defender);
-  if (blocked) {
-    if (hasShield(defender)) animateProperty(d.arm2.rotation, 'x', -1.45, .15);
-    else animateProperty(d.arm.rotation, 'x', -2.1, .15);
-    animateProperty(d.upper.rotation, 'y', -.4, .15);
-  }
-  await Promise.all([
-    animateProperty(a.arm.rotation, 'x', -3.5, .22, ease.out),
-    animateProperty(a.upper.rotation, 'y', .4, .22),
-    step(attacker, forward, .12, .22),
-  ]);
-  S.whoosh();
-  await Promise.all([animateProperty(a.arm.rotation, 'x', -1.5, .1, ease.in), animateProperty(a.upper.rotation, 'y', -.25, .1)]);
-  const hit = attacker.position.clone().lerp(defender.position, .55).setY(.72);
-  if (blocked) {
-    showImpact(hit, 0xffd27a, .8);
-    await Promise.all([animateProperty(a.arm.rotation, 'x', -2.3, .12), applyKnockback(defender, attacker, .12), step(attacker, forward, -.12, .2)]);
-  } else {
-    effects.emitBloodParticles(hit, forward.clone().setY(.5), 30, 3.2, .5);
+  const clip = a.attackClips[clipIndex % a.attackClips.length];
+  const length = clipLength(attacker, clip);
+  playClip(attacker, clip, { once: true, fade: .08 });
+  S.whoosh(1.1);
+  const dodging = outcome === 'dodge' ? wait(length * .15).then(() => dodge(defender, attacker)) : null;
+  await wait(length * .5);
+  const contact = a.tip.getWorldPosition(new V3());
+  if (outcome === 'block') {
+    playClip(defender, 'RecieveHit_Attacking', { once: true, fade: .05 });
+    showImpact(contact, 0xffd27a, .8);
+    applyKnockback(defender, attacker, .12);
+  } else if (outcome === 'hit' || outcome === 'graze') {
+    playClip(defender, 'RecieveHit', { once: true, fade: .05 });
+    const forward = towards(attacker, defender);
+    effects.emitBloodParticles(torsoOf(defender), forward.setY(.5), outcome === 'hit' ? 30 : 14, 3.2, .5);
     S.thud(.7); S.splat(.6); S.grunt(d.w); shake(.15); clock.hitStop(90);
-    await Promise.all([
-      applyKnockback(defender, attacker, .16),
-      animateProperty(defender.rotation, 'x', -.22, .2),
-      animateProperty(d.arm.rotation, 'x', -.1, .25),
-      animateProperty(d.head.rotation, 'x', -.45, .12),
-      step(attacker, forward, -.12, .22),
-    ]);
-    animateProperty(d.head.rotation, 'x', 0, .3);
-    effects.createGroundPool(defender.position, .35, 1.5);
+    applyKnockback(defender, attacker, outcome === 'hit' ? .18 : .1);
+    if (outcome === 'hit') effects.createGroundPool(defender.position, .35, 1.5);
+  } else {
+    S.whoosh(.9);
   }
-  await Promise.all([
-    animateProperty(a.arm.rotation, 'x', -.35, .18), animateProperty(a.upper.rotation, 'y', 0, .18),
-    animateProperty(d.arm.rotation, 'x', -.35, .18), animateProperty(d.arm2.rotation, 'x', -.3, .18),
-    animateProperty(d.upper.rotation, 'y', 0, .18),
-  ]);
+  await wait(length * .5);
+  if (dodging) await dodging;
+  stance(attacker);
+  stance(defender);
+  await wait(.12);
 }
-
-/** Techniki ciosów. `contact()` zostaje wywołane w chwili kontaktu ostrza z celem. */
-const TECHNIQUES = {
-  async wideSlash(a, attacker, contact) {
-    await Promise.all([animateProperty(a.arm.rotation, 'x', -2.85, .16, ease.out), animateProperty(a.upper.rotation, 'y', .95, .18)]);
-    await Promise.all([animateProperty(a.arm.rotation, 'x', -1.25, .09, ease.in), animateProperty(a.upper.rotation, 'y', -.72, .09, ease.in)]);
-    await contact(0xffb34d, 1.25, .19);
-  },
-  async quickThrust(a, attacker, contact, forward) {
-    await animateProperty(a.arm.rotation, 'x', -2.95, .13, ease.out);
-    await Promise.all([animateProperty(a.arm.rotation, 'x', -1.4, .075, ease.in), step(attacker, forward, .18, .075)]);
-    await contact(0xffe6a1, .9, .13);
-    await step(attacker, forward, -.18, .15);
-  },
-  async spinningCut(a, attacker, contact) {
-    const start = attacker.rotation.y;
-    await tween(.28, k => {
-      attacker.rotation.y = start + Math.PI * 2 * k;
-      a.arm.rotation.x = -.9 - Math.sin(k * Math.PI) * 2;
-      a.upper.rotation.y = Math.sin(k * Math.PI * 2) * .8;
-    }, ease.io);
-    attacker.rotation.y = start;
-    await contact(0xff8a42, 1.35, .22);
-  },
-  async pommelStrike(a, attacker, contact, forward) {
-    await Promise.all([animateProperty(a.arm.rotation, 'x', -1.8, .12), animateProperty(a.upper.rotation, 'y', .3, .12)]);
-    await Promise.all([animateProperty(a.upper.rotation, 'y', -.25, .07, ease.in), step(attacker, forward, .1, .07)]);
-    await contact(0xffdf8a, .85, .1);
-    await step(attacker, forward, -.1, .15);
-  },
-  async shoulderRush(a, attacker, contact, forward) {
-    await animateProperty(attacker.rotation, 'x', .18, .1);
-    await step(attacker, forward, .24, .16);
-    await contact(0xff6a36, 1.4, .25);
-    await Promise.all([step(attacker, forward, -.24, .2), animateProperty(attacker.rotation, 'x', 0, .2)]);
-  },
-};
-async function playTechnique(name, attacker, defender) {
-  const a = attacker.userData;
-  const forward = towards(attacker, defender);
-  const hit = attacker.position.clone().lerp(defender.position, .56).setY(.72);
-  // Co czwarty cios obrońca próbuje uniku i od razu kontruje.
-  const dodging = name !== 'spinningCut' && Math.random() < .25;
-  const dodgeMove = dodging ? wait(.05).then(() => dodge(defender, attacker)) : null;
-  S.whoosh(name === 'shoulderRush' ? .72 : 1.15);
-  const contact = async (color, strength, knockback) => {
-    if (dodging) { S.whoosh(.9); return; }
-    showImpact(hit, color, strength);
-    await Promise.all([applyKnockback(defender, attacker, knockback), animateProperty(defender.rotation, 'z', (Math.random() - .5) * .3, .12)]);
-  };
-  await TECHNIQUES[name](a, attacker, contact, forward);
-  if (dodgeMove) await dodgeMove;
-  await restoreFighterPose(attacker, .14);
-  await Promise.all([animateProperty(defender.rotation, 'x', 0, .14), animateProperty(defender.rotation, 'z', 0, .14)]);
-  if (dodging) await performStrike(defender, attacker, true);
+/** Wymiany ciosów przed egzekucją (patrz COMBAT_TECHNIQUES). */
+async function playTechnique(name, A, V) {
+  if (name === 'block') return performStrike(A, V, 'block', 0);
+  if (name === 'counter') { await performStrike(A, V, 'block', 1); return performStrike(V, A, 'block', 0); }
+  if (name === 'dodge') { await performStrike(A, V, 'dodge', 1); return performStrike(V, A, 'graze', 0); }
+  if (name === 'feint') return performStrike(A, V, 'graze', 1);
+  // clash: obaj tną jednocześnie, ostrza zderzają się w połowie drogi.
+  const clipA = A.userData.attackClips[0], clipV = V.userData.attackClips[0];
+  playClip(A, clipA, { once: true, fade: .08 });
+  playClip(V, clipV, { once: true, fade: .08 });
+  S.whoosh(1.2);
+  await wait(Math.min(clipLength(A, clipA), clipLength(V, clipV)) * .5);
+  showImpact(A.position.clone().lerp(V.position, .5).setY(.75), 0xffb34d, 1.3);
+  applyKnockback(A, V, .14);
+  applyKnockback(V, A, .14);
+  await wait(.45);
+  stance(A); stance(V);
+  await wait(.15);
 }
 
 // ===== Arena =====
@@ -427,9 +376,9 @@ function createArena(center) {
     ring.position.y = .005;
     group.add(ring);
   }
-  const redLight = new THREE.PointLight(0xff2638, legacyPointIntensity(2.4, 3.9, 9), 9, 2);
+  const redLight = new THREE.PointLight(0xff2638, 55, 9, 2);
   redLight.position.set(-2.2, 3.3, -1.6);
-  const goldLight = new THREE.PointLight(0xffb35a, legacyPointIntensity(2.1, 3.5, 8), 8, 2);
+  const goldLight = new THREE.PointLight(0xffc27a, 70, 8, 2);
   goldLight.position.set(2.1, 2.8, 1.5);
   group.add(redLight, goldLight);
   scene.add(group);
@@ -444,7 +393,7 @@ function disposeArena(arena) {
 }
 
 function showCombatTitle(attacker, defender) {
-  const name = piece => `${piece.userData.w ? 'BIAŁY' : 'CZARNY'} ${PIECE_LABELS[piece.userData.t]}`;
+  const name = piece => `${t('color')[piece.userData.w ? 'w' : 'b']} ${t('piece')[piece.userData.t]}`.toLocaleUpperCase(getLanguage());
   $('combat-left').textContent = name(attacker);
   $('combat-right').textContent = name(defender);
   const root = $('combat-title');
@@ -469,6 +418,12 @@ function showBanner(title, subtitle) {
 }
 
 let previousComboKey = null;
+/** Na czas walki figura schodzi z cokołu (stoi na podeście areny). */
+function setPedestal(piece, on) {
+  const u = piece.userData;
+  u.pedestal.visible = on;
+  u.rig.position.y = on ? 0 : -u.pedestalHeight;
+}
 async function resolveCaptureCombat(A, V) {
   const ap = A.position.clone(), vp = V.position.clone();
   const midpoint = ap.clone().add(vp).multiplyScalar(.5).setY(0);
@@ -486,55 +441,63 @@ async function resolveCaptureCombat(A, V) {
   setArenaFloor({ x: midpoint.x, z: midpoint.z, r: 3.15 });
   effects.arenaActive = true;
   embers.setCenter(midpoint.x, midpoint.z);
-  A.position.copy(midpoint).addScaledVector(dir, -.62).setY(0);
-  V.position.copy(midpoint).addScaledVector(dir, .62).setY(0);
-  await Promise.all([faceTowards(A, V.position, .2), faceTowards(V, A.position, .2), setWeaponDrawn(A, true), setWeaponDrawn(V, true)]);
-  fighters.add(A); fighters.add(V);
+  setPedestal(A, false);
+  setPedestal(V, false);
+  // Atakujący wbiega na arenę, obrońca czeka w postawie bojowej.
+  const gap = .55;
+  A.position.copy(midpoint).addScaledVector(dir, -gap - 1.4).setY(0);
+  V.position.copy(midpoint).addScaledVector(dir, gap).setY(0);
+  A.rotation.y = Math.atan2(dir.x, dir.z);
+  V.rotation.y = Math.atan2(-dir.x, -dir.z);
+  stance(V);
   trails[0].attach(A); trails[1].attach(V);
 
-  const box = new THREE.Box3().setFromObject(A).union(new THREE.Box3().setFromObject(V));
-  const size = box.getSize(new V3());
-  const bounds = { width: Math.max(size.x, size.z) + .3, height: size.y + .2 };
+  const bounds = { width: 1.55, height: 1.25 };
   showCombatTitle(A, V);
   announcer.announce(firstBlood ? 'fight' : 'firstBlood');
   firstBlood = true;
-  cameraController.setCinematicShot(A.position, V.position, false, bounds);
-  await wait(.72);
+  cameraController.setCinematicShot(midpoint.clone().addScaledVector(dir, -gap), V.position, false, bounds);
+  playClip(A, 'Run', { fade: .1 });
+  const runFrom = A.position.clone(), runTo = midpoint.clone().addScaledVector(dir, -gap);
+  let lastStep = -1;
+  await tween(.55, k => {
+    A.position.lerpVectors(runFrom, runTo, k);
+    const n = Math.floor(k * 5);
+    if (n !== lastStep) { lastStep = n; S.step(); }
+  }, ease.lin);
+  stance(A);
+  await wait(.35);
 
   if (fullFights) {
     S.grunt(A.userData.w);
-    await performStrike(A, V, true);
-    await performStrike(V, A, true);
     const combo = selectRandomTechniques(Math.random, previousComboKey);
     previousComboKey = combo.key;
     for (let i = 0; i < combo.techniques.length; i++) {
       cameraController.setCinematicShot(A.position, V.position, i % 2 === 1, bounds);
-      await wait(.2);
       await playTechnique(combo.techniques[i], A, V);
     }
   }
-  await performStrike(A, V, false);
+  await performStrike(A, V, 'hit', 0);
 
   const kind = FINISHER[A.userData.t];
   cameraController.setCinematicShot(A.position, V.position, true, bounds);
   await wait(.22);
-  showBanner('EGZEKUCJA', FINISHER_NAME[kind]);
+  showBanner(t('execution'), t('finisher')[kind]);
   announcer.announce(kind, { priority: 2 });
   S.gong();
   await wait(.35);
-  fighters.delete(V);
-  resetStance(V);
   trails[1].detach();
   clock.slow(1.5);
   await combatEffects.finishers[kind](A, V, dir, side);
   await wait(.5);
+  living.delete(V);
   await effects.removeFallenRemains(V);
 
-  fighters.delete(A);
-  resetStance(A);
   trails[0].detach();
   A.position.copy(ap);
-  await Promise.all([restoreFighterPose(A, .2), setWeaponDrawn(A, false)]);
+  A.scale.setScalar(1);
+  setPedestal(A, true);
+  playClip(A, 'Idle', { fade: .2 });
   cameraController.cinematicShot = null;
   disposeArena(arena);
   setArenaFloor(null);
@@ -546,20 +509,18 @@ async function resolveCaptureCombat(A, V) {
   combat = null;
   clock.skip = false;
 }
-function resetStance(piece) {
-  const u = piece.userData;
-  u.rig.position.y = 0;
-  u.upper.rotation.z = 0;
-  u.arm2.rotation.z = 0;
-}
 
 // ===== Ruchy =====
+/** Przejście na pole: chód albo bieg z klipu; skoczek (mnich) przeskakuje z przewrotem. */
 async function travel(piece, toSq) {
   const to = squarePosition(toSq), dist = piece.position.distanceTo(to);
   if (dist < .02) { piece.position.copy(to); return; }
   await faceTowards(piece, to, .15);
-  await moveObject(piece, to, .22 + dist * .17, piece.userData.t === 'n');
+  const jump = piece.userData.t === 'n';
+  playClip(piece, jump ? 'Roll' : dist > 2.5 ? 'Run' : 'Walk', { fade: .12, timeScale: jump ? .9 : 1 });
+  await moveObject(piece, to, (jump ? .5 : dist > 2.5 ? .16 : .3) + dist * (dist > 2.5 ? .18 : .32), jump);
   piece.position.copy(to);
+  playClip(piece, 'Idle', { fade: .2 });
 }
 
 async function executeMove(m) {
@@ -577,7 +538,7 @@ async function executeMove(m) {
     const kind = FINISHER[A.userData.t];
     // Komentarz AI liczy się w tle, w czasie walki; po walce zwykle jest już gotowy.
     const aiRequest = commentator.comment(aiEvent(
-      `${pieceName(A)} bije na polu ${squareName(m.capSq)} i ${pieceName(V)} ginie. Egzekucja: ${FINISHER_NAME[kind].toLowerCase()}.`, victimWhite));
+      `${pieceName(A)} bije na polu ${squareName(m.capSq)} i ${pieceName(V)} ginie. Egzekucja: ${PL_FINISHERS[kind]}.`, victimWhite));
     await resolveCaptureCombat(A, V);
     if (id !== gameId) return;
     const ai = await Promise.race([aiRequest, realDelay(1200).then(() => null)]);
@@ -606,12 +567,9 @@ async function executeMove(m) {
     effects.emitImpactBurst(A.position.clone().setY(.7), 0xffd27a, 1.6);
     announcer.announce('promotion');
     setTimeout(() => bubbles.show(objs[m.to], randomReaction('promotion'), { tone: 'attacker' }), 700);
-    const promoted = pieceFactory.createPiece(state.b[m.to]);
-    promoted.position.copy(A.position);
+    const promoted = createPiece(state.b[m.to], m.to);
     promoted.rotation.y = A.rotation.y;
-    promoted.userData.sq = m.to;
-    effects.disposeObject(A);
-    scene.add(promoted);
+    removePiece(A);
     objs[m.to] = promoted;
     moved[0] = promoted;
     await tween(.5, k => promoted.scale.setScalar(Math.max(.01, k)), ease.out);
@@ -621,29 +579,31 @@ async function executeMove(m) {
   addMarker(lastGeo, lastMat, m.to, .004, lastMoveMarkers);
   legalNow = chess.calculateLegalMoves(state);
 
-  const winner = state.turn === 'w' ? 'Czarne' : 'Białe';
+  const winnerSide = state.turn === 'w' ? 'b' : 'w';
+  const winner = winnerSide === 'w' ? 'Białe' : 'Czarne';
   if (!legalNow.length && chess.isKingInCheck(state)) {
     const king = objs[chess.findKingSquare(state.b, state.turn === 'w')];
     cameraController.setCinematicShot(objs[m.to].position, king.position, false);
-    showBanner('SZACH MAT', 'Król pochłonięty przez magię');
-    announcer.announce(winner === 'Białe' ? 'mateWhite' : 'mateBlack', { priority: 3 });
+    showBanner(t('mateBanner'), t('mateBannerSub'));
+    announcer.announce(winnerSide === 'w' ? 'mateWhite' : 'mateBlack', { priority: 3 });
     commentator.comment(aiEvent(`Szach mat. ${winner} wygrywają, król przeciwnika ginie w magicznym wybuchu.`, winner !== 'Białe'))
       .then(ai => ai?.comment && showCommentary(ai.comment));
     S.gong();
     clock.slow(1.2);
+    living.delete(king);
     await combatEffects.finishKing(king);
     await wait(.6);
     cameraController.cinematicShot = null;
-    return finishGame('Szach mat', `${winner} wygrywają. Król przeciwnika skończył w kawałkach.`);
+    return finishGame(t('mateTitle'), t('mateText', { winner: t('winner')[winnerSide] }));
   }
-  const draw = !legalNow.length ? 'Pat. Król nie ma dokąd uciec, ale nikt go nie dobił.'
-    : state.half >= 100 ? 'Zasada 50 ruchów. Nikt nie zginął w tej rundzie.'
-    : history.filter(k => k === history[history.length - 1]).length >= 3 ? 'Trzykrotne powtórzenie pozycji.'
-    : chess.isInsufficientMaterial(state.b) ? 'Nikt nie ma już czym dać mata.'
+  const draw = !legalNow.length ? t('stalemate')
+    : state.half >= 100 ? t('fiftyMoves')
+    : history.filter(k => k === history[history.length - 1]).length >= 3 ? t('repetition')
+    : chess.isInsufficientMaterial(state.b) ? t('material')
     : null;
   if (draw) {
     announcer.announce('draw', { priority: 3 });
-    return finishGame('Remis', draw);
+    return finishGame(t('drawTitle'), draw);
   }
   if (chess.isKingInCheck(state)) {
     announcer.announce('check');
@@ -696,23 +656,26 @@ ui.bindControls({
   toggleAnimation: () => {
     fullFights = !fullFights;
     clock.base = fullFights ? 1 : 1.7;
-    const label = fullFights ? 'Walki: pełne' : 'Walki: szybkie';
     $('bAnimIcon').textContent = fullFights ? 'slow_motion_video' : 'fast_forward';
-    $('bAnim').setAttribute('aria-label', label);
-    $('bAnim').setAttribute('title', label);
+    setLabel($('bAnim'), fullFights ? 'fightsFull' : 'fightsQuick');
     $('bAnim').setAttribute('aria-pressed', String(fullFights));
   },
   toggleSound: () => {
     const on = !S.on;
     audio.setEnabled(on);
-    const label = on ? 'Dźwięk: włączony' : 'Dźwięk: wyłączony';
     $('bSndIcon').textContent = on ? 'volume_up' : 'volume_off';
-    $('bSnd').setAttribute('aria-label', label);
-    $('bSnd').setAttribute('title', label);
+    setLabel($('bSnd'), on ? 'soundOn' : 'soundOff');
     $('bSnd').setAttribute('aria-pressed', String(on));
   },
 });
-ui.bindResize(renderer, camera);
+// Rozmiar okna: renderer, poświata i proporcje kamery.
+const onResize = () => {
+  resize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+};
+addEventListener('resize', onResize);
+onResize();
 $('bCom').onclick = async () => {
   audio.unlock();
   commentator.enabled = !commentator.enabled;
@@ -726,6 +689,19 @@ $('bCom').onclick = async () => {
 };
 commentator.enabled = storedCommentator === '1';
 
+// ===== Język =====
+document.querySelectorAll('[data-lang]').forEach(button => { button.onclick = () => setLanguage(button.dataset.lang); });
+$('bLang').onclick = () => setLanguage(getLanguage() === 'pl' ? 'en' : 'pl');
+onLanguageChange(lang => {
+  $('bLangText').textContent = lang.toUpperCase();
+  announcer.setLanguage(lang);
+  if (!loadingLabel.hidden && !loadingLabel.dataset.i18n) showLoading();
+  if (state && !over && !$('status').dataset.i18n) setStatus(statusText(chess.isKingInCheck(state)), chess.isKingInCheck(state));
+});
+applyToDocument();
+$('bLangText').textContent = getLanguage().toUpperCase();
+announcer.setLanguage(getLanguage());
+
 // Każdy gest odblokowuje dźwięk i mowę; w czasie pojedynku dotknięcie przewija walkę.
 addEventListener('pointerdown', () => {
   audio.unlock();
@@ -735,30 +711,61 @@ addEventListener('pointerdown', () => {
   }
 }, { capture: true });
 
-// Podgląd planszy za menu.
-state = chess.createInitialPosition();
-history = [chess.positionKey(state)];
-placePieces();
+// Wczytanie modeli postaci; do tego czasu przyciski startu czekają.
+const startButtons = ['bAI', 'b2P'].map($);
+startButtons.forEach(button => { button.disabled = true; });
+const loadingLabel = $('loading');
+let loadingProgress = 0;
+const showLoading = () => { loadingLabel.textContent = t('loading', { p: Math.round(loadingProgress * 100) }); };
+characters.load(progress => { loadingProgress = progress; showLoading(); })
+  .then(() => {
+    loadingLabel.hidden = true;
+    startButtons.forEach(button => { button.disabled = false; });
+    // Podgląd planszy za menu.
+    state = chess.createInitialPosition();
+    history = [chess.positionKey(state)];
+    placePieces();
+  })
+  .catch(error => {
+    console.error(error);
+    loadingLabel.dataset.i18n = 'loadFail';
+    loadingLabel.textContent = t('loadFail');
+  });
 orbit.th = .5;
+
+// ===== Jakość: na słabszych telefonach wyłączamy poświatę i obniżamy rozdzielczość =====
+const quality = { bloom: true, frames: [], decided: false };
+function sampleQuality(frameSeconds) {
+  if (quality.decided || !$('menu').hidden || document.hidden) return;
+  quality.frames.push(frameSeconds);
+  if (quality.frames.length < 90) return;
+  quality.decided = true;
+  const sorted = [...quality.frames].sort((a, b) => a - b);
+  const median = sorted[sorted.length >> 1];
+  if (median > 1 / 38) {
+    quality.bloom = false;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+    onResize();
+  }
+}
 
 // ===== Pętla renderowania =====
 let previous = performance.now();
 function renderFrame(now) {
-  const realDelta = Math.min(.05, (now - previous) / 1000);
+  const frameSeconds = (now - previous) / 1000;
+  const realDelta = Math.min(.05, frameSeconds);
   previous = now;
+  sampleQuality(frameSeconds);
   const delta = realDelta * clock.scale;
   const time = now / 1000;
   animation.update(delta);
   effects.updateWorldPhysics(delta, time);
   embers.update(realDelta, time);
-  trails.forEach(trail => trail.update(realDelta));
-  // Postawa bojowa: lekkie sprężynowanie i kołysanie tułowia walczących.
-  for (const piece of fighters) {
-    const u = piece.userData, phase = u.w ? 0 : 1.7;
-    u.rig.position.y = Math.abs(Math.sin(time * 5 + phase)) * .025;
-    u.upper.rotation.z = Math.sin(time * 2.6 + phase) * .05;
-    u.arm2.rotation.z = Math.sin(time * 3.1 + phase) * .08;
+  for (const piece of living) {
+    piece.userData.mixer.update(delta);
+    if (piece.userData.collapsed.length) keepCollapsed(piece);
   }
+  trails.forEach(trail => trail.update(realDelta));
   const base = cameraController.update(realDelta * (clock.skip ? 3 : 1), !$('menu').hidden);
   if (effects.shakeAmount > .001) {
     camera.position.add(new V3(randomBetween(-1, 1), randomBetween(-1, 1), randomBetween(-1, 1)).multiplyScalar(effects.shakeAmount * .35));
@@ -771,7 +778,7 @@ function renderFrame(now) {
     t.fl.scale.set(1, f, 1);
   }
   if (flash.level > 0) flash.level = Math.max(0, flash.level - realDelta * 10);
-  renderer.render(scene, camera);
+  if (quality.bloom) composer.render(); else renderer.render(scene, camera);
   bubbles.update(!!combat);
   camera.position.copy(base);
   requestAnimationFrame(renderFrame);
@@ -782,6 +789,6 @@ requestAnimationFrame(renderFrame);
 if (import.meta.env?.DEV) {
   window.__game = {
     get state() { return state; }, get busy() { return busy; }, get over() { return over; },
-    legal: () => legalNow, play: executeMove, scene, effects,
+    legal: () => legalNow, play: executeMove, scene, effects, quality, renderer,
   };
 }

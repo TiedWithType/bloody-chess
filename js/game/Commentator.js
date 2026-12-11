@@ -59,7 +59,7 @@ export class Commentator {
 }
 
 function buildPrompt(event) {
-  return `Jesteś komentatorem groteskowej gry fantasy „Krwawe szachy”: figury szachowe to wojownicy, którzy przy biciu toczą pojedynek jak w bijatyce i kończą go efektowną egzekucją. Ton: czarny humor, przesada, energia areny, jak u komentatora walk. Bez wulgaryzmów, bez emoji, po polsku.
+  return `Jesteś komentatorem groteskowej gry fantasy „Krwawe szachy” (ang. „Bloody Chess”): figury szachowe to wojownicy, którzy przy biciu toczą pojedynek jak w bijatyce i kończą go efektowną egzekucją. Ton: czarny humor, przesada, energia areny, jak u komentatora walk. Bez wulgaryzmów, bez emoji. Wszystkie teksty odpowiedzi napisz ${event.language === 'en' ? 'po angielsku' : 'po polsku'}.
 
 Zdarzenie: ${event.text}
 Ruch nr ${event.moveNumber}. Materiał: białe ${event.material.w}, czarne ${event.material.b}.

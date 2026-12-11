@@ -1,26 +1,39 @@
 <!DOCTYPE html><html><body style="margin:0;background:#111">
-<!-- Podgląd wszystkich modeli figur: `npm run dev`, potem /tools/preview.html (opcjonalnie ?ry=1). -->
+<!-- Podgląd figur: `npm run dev`, potem /tools/preview.html (?clip=Sword_Attack&t=0.4&ry=1). -->
 <script type="module">
 import * as THREE from 'three';
 import { SceneManager } from '../js/scene/SceneManager.js';
-import { PieceFactory } from '../js/scene/PieceFactory.js';
+import { CharacterFactory, playClip } from '../js/scene/CharacterFactory.js';
+const q = new URLSearchParams(location.search);
 const sm = new SceneManager(THREE, (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a));
-const { renderer, scene, camera, materials } = sm.initialize();
-renderer.setSize(innerWidth, innerHeight);
+const { renderer, composer, resize, scene, camera, materials } = sm.initialize();
+resize(innerWidth, innerHeight);
 camera.aspect = innerWidth / innerHeight;
 camera.updateProjectionMatrix();
-const factory = new PieceFactory(THREE, materials);
-const turn = (new URLSearchParams(location.search).get('ry') | 0) * .6;
+const factory = new CharacterFactory(materials);
+await factory.load();
+const pieces = [];
 'pnbrqk'.split('').forEach((t, i) => {
   for (const [c, z] of [[t.toUpperCase(), 1.6], [t, -.2]]) {
     const piece = factory.createPiece(c);
     piece.position.set(i * 1.1 - 2.75, 0, z);
-    piece.rotation.y = (z > 0 ? 0 : Math.PI) + turn;
+    piece.rotation.y = (z > 0 ? 0 : Math.PI) + (q.get('ry') | 0) * .6;
     scene.add(piece);
+    pieces.push(piece);
   }
 });
-camera.position.set(0, 2.6, 6.2);
-camera.lookAt(0, .5, .6);
-renderer.render(scene, camera);
+for (const piece of pieces) {
+  const clip = q.get('clip');
+  const name = clip === 'attack' ? piece.userData.attackClips[0] : clip;
+  if (name) playClip(piece, name, { fade: 0 });
+  piece.userData.mixer.update(0);
+  piece.userData.current.time = +(q.get('t') || 0) * piece.userData.current.getClip().duration;
+  piece.userData.mixer.update(0);
+}
+const close = q.get('close');
+if (close) { const target = pieces[+close].position; camera.position.set(target.x + .4, 1.3, target.z + 1.4); camera.lookAt(target.x, 1, target.z); }
+else { camera.position.set(0, 2.4, 6.4); camera.lookAt(0, .6, .6); }
+scene.updateMatrixWorld(true);
+(q.get('bloom') ? composer : renderer).render(scene, camera);
 window.done = true;
 </script></body></html>
