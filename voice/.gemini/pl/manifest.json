@@ -86,5 +86,29 @@
   "pierce/1": {
     "text": "Przeszyty na wylot!",
     "voice": "fenrir"
+  },
+  "pierce/2": {
+    "text": "Grad strzał!",
+    "voice": "fenrir"
+  },
+  "promotion/1": {
+    "text": "Awans piona!",
+    "voice": "fenrir"
+  },
+  "promotion/2": {
+    "text": "Nowa figura na polu bitwy!",
+    "voice": "fenrir"
+  },
+  "smash/1": {
+    "text": "Zmiażdżony!",
+    "voice": "fenrir"
+  },
+  "smash/2": {
+    "text": "Zmielony na miazgę!",
+    "voice": "fenrir"
+  },
+  "title/1": {
+    "text": "Witajcie w krwawych szachach!",
+    "voice": "fenrir"
   }
 }

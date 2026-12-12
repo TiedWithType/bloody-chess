@@ -10,5 +10,105 @@
   "check/1": {
     "text": "Check! Protect the king!",
     "voice": "fenrir"
+  },
+  "bisect/1": {
+    "text": "Cleaved in two!",
+    "voice": "fenrir"
+  },
+  "bisect/2": {
+    "text": "Sliced clean in half!",
+    "voice": "fenrir"
+  },
+  "check/2": {
+    "text": "The king is in danger!",
+    "voice": "fenrir"
+  },
+  "decap/1": {
+    "text": "Decapitation!",
+    "voice": "fenrir"
+  },
+  "dismember/1": {
+    "text": "A bloody massacre!",
+    "voice": "fenrir"
+  },
+  "dismember/2": {
+    "text": "Piece by piece!",
+    "voice": "fenrir"
+  },
+  "draw/1": {
+    "text": "It is a draw. Nobody wins.",
+    "voice": "fenrir"
+  },
+  "execution/1": {
+    "text": "Time for an execution!",
+    "voice": "fenrir"
+  },
+  "explode/1": {
+    "text": "Torn apart!",
+    "voice": "fenrir"
+  },
+  "explode/2": {
+    "text": "Blown to pieces!",
+    "voice": "fenrir"
+  },
+  "fight/1": {
+    "text": "Let the fight begin!",
+    "voice": "fenrir"
+  },
+  "fight/2": {
+    "text": "Fight to the death!",
+    "voice": "fenrir"
+  },
+  "fight/4": {
+    "text": "Only one survives!",
+    "voice": "fenrir"
+  },
+  "firstBlood/1": {
+    "text": "First blood!",
+    "voice": "fenrir"
+  },
+  "judgment/1": {
+    "text": "Divine judgment!",
+    "voice": "fenrir"
+  },
+  "judgment/2": {
+    "text": "Split in two!",
+    "voice": "fenrir"
+  },
+  "mateBlack/1": {
+    "text": "Checkmate! Black wins!",
+    "voice": "fenrir"
+  },
+  "mateWhite/1": {
+    "text": "Checkmate! White wins!",
+    "voice": "fenrir"
+  },
+  "pierce/1": {
+    "text": "Skewered!",
+    "voice": "fenrir"
+  },
+  "pierce/2": {
+    "text": "A storm of arrows!",
+    "voice": "fenrir"
+  },
+  "promotion/1": {
+    "text": "Promotion!",
+    "voice": "fenrir"
+  },
+  "promotion/2": {
+    "text": "A new warrior joins the battle!",
+    "voice": "fenrir"
+  },
+  "smash/1": {
+    "text": "Crushed to pieces!",
+    "voice": "fenrir"
+  },
+  "smash/2": {
+    "text": "Ground into dust!",
+    "voice": "fenrir"
+  },
+  "title/1": {
+    "text": "Welcome to Bloody Chess!",
+    "voice": "fenrir"
   }
 }
